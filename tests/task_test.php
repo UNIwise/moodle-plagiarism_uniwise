@@ -319,8 +319,16 @@ final class task_test extends \advanced_testcase {
         $this->assertEquals(\plagiarism_plugin_uniwise::STATUS_PRELIMINARY, $record->status);
         $this->assertEquals(30, $record->score);
 
-        // An hour later the API reports the final result.
-        $DB->set_field('plagiarism_uniwise_files', 'timemodified', time() - HOURSECS - 1, ['id' => $recordid]);
+        // Checked 5 hours ago: not polled again yet (no API response is queued, so a request would fail).
+        $fivehoursago = time() - 5 * HOURSECS;
+        $DB->set_field('plagiarism_uniwise_files', 'timemodified', $fivehoursago, ['id' => $recordid]);
+        ob_start();
+        $task->execute();
+        ob_end_clean();
+        $this->assertEquals($fivehoursago, $DB->get_field('plagiarism_uniwise_files', 'timemodified', ['id' => $recordid]));
+
+        // Six hours after the last check the API reports the final result.
+        $DB->set_field('plagiarism_uniwise_files', 'timemodified', time() - 6 * HOURSECS - 1, ['id' => $recordid]);
         $this->queue_api_responses([$this->api_document('601', 'complete', 0.35)]);
         ob_start();
         $task->execute();

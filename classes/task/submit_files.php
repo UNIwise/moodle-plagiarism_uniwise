@@ -121,7 +121,7 @@ class submit_files extends \core\task\scheduled_task {
     }
 
     /** @var int Seconds between checks of a preliminary result, which can change for 24 hours after analysis. */
-    private const PRELIMINARY_POLL_INTERVAL = HOURSECS;
+    private const PRELIMINARY_POLL_INTERVAL = 6 * HOURSECS;
 
     /**
      * Poll the external service for results on submitted files and on preliminary results.
