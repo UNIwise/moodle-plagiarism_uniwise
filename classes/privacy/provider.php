@@ -74,7 +74,7 @@ class provider implements
      * @param int $userid The user to export.
      * @param \context $context The context to export.
      * @param string[] $subcontext The subcontext within the context to export this information to.
-     * @param array<string, mixed> $linkarray The link array used to display information for a specific item.
+     * @param mixed[] $linkarray The link array used to display information for a specific item.
      */
     public static function export_plagiarism_user_data(
         int $userid,
@@ -164,7 +164,7 @@ class provider implements
     /**
      * Delete local records and queue deletion of the documents from the external service.
      *
-     * @param array<string, mixed> $conditions Conditions for plagiarism_uniwise_files.
+     * @param mixed[] $conditions Conditions for plagiarism_uniwise_files.
      */
     protected static function delete_records(array $conditions): void {
         global $DB;

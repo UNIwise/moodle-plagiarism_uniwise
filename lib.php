@@ -67,7 +67,7 @@ class plagiarism_plugin_uniwise extends plagiarism_plugin {
     /**
      * Hook to allow plagiarism specific information to be displayed beside a submission.
      *
-     * @param array<string, mixed> $linkarray Contains all relevant information for the plugin to generate a link.
+     * @param mixed[] $linkarray Contains all relevant information for the plugin to generate a link.
      * @return string
      */
     public function get_links($linkarray) {
@@ -435,7 +435,7 @@ class plagiarism_plugin_uniwise extends plagiarism_plugin {
      * Check if a module type is supported and enabled in global settings.
      *
      * @param string $modulename Module name (e.g. 'assign', 'mod_assign').
-     * @param array<string, mixed>|null $settings Global plugin settings (loaded if null).
+     * @param mixed[]|null $settings Global plugin settings (loaded if null).
      * @return bool
      */
     public static function is_module_supported(string $modulename, ?array $settings = null): bool {
@@ -459,7 +459,7 @@ class plagiarism_plugin_uniwise extends plagiarism_plugin {
      *
      * Most activities pass 'cmid', but the essay question renderer only passes 'context' (a context ID).
      *
-     * @param array<string, mixed> $linkarray The link array.
+     * @param mixed[] $linkarray The link array.
      * @return int Course module ID, or 0 if it cannot be determined.
      */
     public static function get_cmid_from_linkarray(array $linkarray): int {
@@ -501,7 +501,7 @@ class plagiarism_plugin_uniwise extends plagiarism_plugin {
  * submission on every view. The viewer link changes on every API call and is only stored when none is stored yet.
  *
  * @param stdClass $record The record to update (changed in place).
- * @param array<string, mixed> $document The document from the API.
+ * @param mixed[] $document The document from the API.
  */
 function plagiarism_uniwise_update_from_document(stdClass $record, array $document): void {
     global $DB;

@@ -152,7 +152,7 @@ class api_client {
      *
      * @param string $method GET, POST or DELETE.
      * @param string $url The full request URL.
-     * @param array<string, mixed>|string $params POST body (array for multipart, string for raw).
+     * @param mixed[]|string $params POST body (array for multipart, string for raw).
      * @param string[] $headers Additional request headers.
      * @param bool $auth Whether to send the bearer token.
      * @param int $timeout Seconds to wait for the whole request.
@@ -392,7 +392,7 @@ class api_client {
     /**
      * Extract a human-readable error message from a UNIwise Originality API error response.
      *
-     * @param array<string, mixed>|null $data Decoded JSON response, if available.
+     * @param mixed[]|null $data Decoded JSON response, if available.
      * @param string $rawresponse Raw response body as fallback.
      * @return string
      */

@@ -837,7 +837,7 @@ final class lib_test extends \advanced_testcase {
      * @param int $cmid Course module ID.
      * @param int $userid Author.
      * @param string $content The text, which identifies the record.
-     * @param array<string, mixed> $fields Fields to set on the record.
+     * @param mixed[] $fields Fields to set on the record.
      * @return int Record ID.
      */
     private function create_record(int $cmid, int $userid, string $content, array $fields): int {

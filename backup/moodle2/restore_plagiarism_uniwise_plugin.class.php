@@ -40,7 +40,7 @@ class restore_plagiarism_uniwise_plugin extends restore_plagiarism_plugin {
     /**
      * Restore a per-activity settings record.
      *
-     * @param array<string, mixed> $data
+     * @param mixed[] $data
      */
     public function process_originality_settings($data): void {
         global $DB;

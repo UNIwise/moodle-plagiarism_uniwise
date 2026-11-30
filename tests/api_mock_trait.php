@@ -50,7 +50,7 @@ trait api_mock_trait {
     /**
      * Queue API responses, returned in the given order by the next curl requests (always with HTTP 200).
      *
-     * @param array<int, array<string, mixed>> $responses Response bodies, encoded as JSON.
+     * @param mixed[][] $responses Response bodies, encoded as JSON.
      */
     protected function queue_api_responses(array $responses): void {
         // Moodle's curl mock pops responses from the end of its list.
