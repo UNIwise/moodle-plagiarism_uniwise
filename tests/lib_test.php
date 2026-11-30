@@ -28,6 +28,7 @@ defined('MOODLE_INTERNAL') || die();
 
 global $CFG;
 require_once($CFG->dirroot . '/plagiarism/uniwise/lib.php');
+require_once(__DIR__ . '/api_mock_trait.php');
 
 /**
  * Tests for the plagiarism_plugin_uniwise class and helper functions.
@@ -38,6 +39,16 @@ require_once($CFG->dirroot . '/plagiarism/uniwise/lib.php');
  */
 #[\PHPUnit\Framework\Attributes\CoversClass(\plagiarism_plugin_uniwise::class)]
 final class lib_test extends \advanced_testcase {
+    use api_mock_trait;
+
+    /**
+     * Clear the API results cached by get_links(), since tests reuse course module IDs.
+     */
+    protected function setUp(): void {
+        parent::setUp();
+        \plagiarism_plugin_uniwise::reset_request_cache();
+    }
+
     /**
      * Helper: set or update the per-activity originality settings.
      *
@@ -517,8 +528,9 @@ final class lib_test extends \advanced_testcase {
             'content' => $content,
         ]);
 
-        $this->assertStringContainsString('Complete', $output);
-        $this->assertStringContainsString('45%', $output);
+        $this->assertStringContainsString('<div class="plagiarism-uniwise">', $output);
+        $this->assertStringContainsString('Status: Complete', $output);
+        $this->assertStringContainsString('Similarity: 45%', $output);
         $this->assertStringNotContainsString('plagiarism-uniwise-report', $output);
     }
 
@@ -567,8 +579,8 @@ final class lib_test extends \advanced_testcase {
 
         $this->assertStringContainsString('plagiarism-uniwise-report', $output);
         $this->assertStringContainsString('/plagiarism/uniwise/report.php?id=' . $recordid, $output);
-        $this->assertStringContainsString('Complete', $output);
-        $this->assertStringContainsString('45%', $output);
+        $this->assertStringContainsString('Status: Complete', $output);
+        $this->assertStringContainsString('Similarity: 45%', $output);
     }
 
     /**
@@ -801,5 +813,177 @@ final class lib_test extends \advanced_testcase {
     public function test_supported_modules_contains_expected_values(): void {
         $expected = ['assign', 'forum', 'workshop', 'quiz'];
         $this->assertEquals($expected, \plagiarism_plugin_uniwise::SUPPORTED_MODULES);
+    }
+
+    // Tests for results refreshed from the API.
+
+    /**
+     * Create an assignment with Originality enabled, a teacher and a student.
+     *
+     * @return array [assignment, teacher, student]
+     */
+    private function create_assignment(): array {
+        $course = $this->getDataGenerator()->create_course();
+        $teacher = $this->getDataGenerator()->create_and_enrol($course, 'editingteacher');
+        $student = $this->getDataGenerator()->create_and_enrol($course, 'student');
+        $assign = $this->getDataGenerator()->create_module('assign', ['course' => $course->id]);
+        $this->set_activity_settings($assign->cmid, 1, 0, 0);
+        return [$assign, $teacher, $student];
+    }
+
+    /**
+     * Create an online text record.
+     *
+     * @param int $cmid Course module ID.
+     * @param int $userid Author.
+     * @param string $content The text, which identifies the record.
+     * @param array $fields Fields to set on the record.
+     * @return int Record ID.
+     */
+    private function create_record(int $cmid, int $userid, string $content, array $fields): int {
+        global $DB;
+        return $DB->insert_record('plagiarism_uniwise_files', (object) array_merge([
+            'cm' => $cmid,
+            'userid' => $userid,
+            'identifier' => sha1($content),
+            'filename' => 'onlinetext',
+            'submissiontype' => 'onlinetext',
+            'status' => \plagiarism_plugin_uniwise::STATUS_SUBMITTED,
+            'attempts' => 1,
+            'timecreated' => time(),
+            'timemodified' => time(),
+        ], $fields));
+    }
+
+    /**
+     * Test get_links shows an available (preliminary) result as complete, and keeps it marked for further polling.
+     *
+     * @covers \plagiarism_plugin_uniwise::get_links
+     * @covers ::plagiarism_uniwise_update_from_document
+     */
+    public function test_get_links_shows_available_result_as_complete(): void {
+        global $DB;
+        $this->resetAfterTest();
+
+        [$assign, $teacher, $student] = $this->create_assignment();
+        $recordid = $this->create_record($assign->cmid, $student->id, 'Essay text', ['externalid' => '501']);
+        $this->configure_api();
+        $this->queue_api_responses([
+            ['documents' => [$this->api_document('501', 'available', 0.37)], 'hasMore' => false],
+        ]);
+
+        $this->setUser($teacher);
+        $output = (new \plagiarism_plugin_uniwise())->get_links([
+            'cmid' => $assign->cmid,
+            'userid' => $student->id,
+            'content' => 'Essay text',
+        ]);
+
+        $this->assertStringContainsString('Status: Complete', $output);
+        $this->assertStringContainsString('Similarity: 37%', $output);
+        $this->assertStringContainsString('/plagiarism/uniwise/report.php?id=' . $recordid, $output);
+
+        $record = $DB->get_record('plagiarism_uniwise_files', ['id' => $recordid]);
+        $this->assertEquals(\plagiarism_plugin_uniwise::STATUS_PRELIMINARY, $record->status);
+        $this->assertEquals(37, $record->score);
+    }
+
+    /**
+     * Test get_links looks up a document that a successful search did not return, instead of showing stale data.
+     *
+     * @covers \plagiarism_plugin_uniwise::get_links
+     */
+    public function test_get_links_looks_up_document_missing_from_search(): void {
+        global $DB;
+        $this->resetAfterTest();
+
+        [$assign, $teacher, $student] = $this->create_assignment();
+        $recordid = $this->create_record($assign->cmid, $student->id, 'Essay text', ['externalid' => '502']);
+        $this->configure_api();
+        $this->queue_api_responses([
+            ['documents' => [$this->api_document('999', 'complete', 0.10)], 'hasMore' => false],
+            $this->api_document('502', 'complete', 0.20),
+        ]);
+
+        $this->setUser($teacher);
+        $output = (new \plagiarism_plugin_uniwise())->get_links([
+            'cmid' => $assign->cmid,
+            'userid' => $student->id,
+            'content' => 'Essay text',
+        ]);
+
+        $this->assertStringContainsString('Status: Complete', $output);
+        $this->assertStringContainsString('Similarity: 20%', $output);
+        $this->assertEquals(
+            \plagiarism_plugin_uniwise::STATUS_COMPLETE,
+            $DB->get_field('plagiarism_uniwise_files', 'status', ['id' => $recordid])
+        );
+    }
+
+    /**
+     * Test a record whose document was deleted from Originality shows an error and no report link.
+     *
+     * @covers \plagiarism_plugin_uniwise::get_links
+     * @covers ::plagiarism_uniwise_mark_document_missing
+     */
+    public function test_get_links_hides_report_link_for_missing_document(): void {
+        global $DB;
+        $this->resetAfterTest();
+
+        [$assign, $teacher, $student] = $this->create_assignment();
+        $recordid = $this->create_record($assign->cmid, $student->id, 'Essay text', [
+            'externalid' => '503',
+            'status' => \plagiarism_plugin_uniwise::STATUS_COMPLETE,
+            'score' => 92,
+            'reporturl' => 'https://viewer.example.com/?token=503',
+        ]);
+
+        $record = $DB->get_record('plagiarism_uniwise_files', ['id' => $recordid]);
+        plagiarism_uniwise_mark_document_missing($record);
+
+        $record = $DB->get_record('plagiarism_uniwise_files', ['id' => $recordid]);
+        $this->assertEquals(\plagiarism_plugin_uniwise::STATUS_ERROR, $record->status);
+        $this->assertEquals(get_string('documentmissing', 'plagiarism_uniwise'), $record->errorresponse);
+        $this->assertNull($record->reporturl);
+
+        // No API is configured, so the stored status is shown.
+        $this->setUser($teacher);
+        $output = (new \plagiarism_plugin_uniwise())->get_links([
+            'cmid' => $assign->cmid,
+            'userid' => $student->id,
+            'content' => 'Essay text',
+        ]);
+        $this->assertStringContainsString('Status: Error', $output);
+        $this->assertStringNotContainsString('plagiarism-uniwise-report', $output);
+        $this->assertStringNotContainsString('92%', $output);
+    }
+
+    /**
+     * Test a record is only saved when the API result changes it.
+     *
+     * @covers ::plagiarism_uniwise_update_from_document
+     */
+    public function test_update_from_document_saves_only_changes(): void {
+        global $DB;
+        $this->resetAfterTest();
+
+        [$assign, , $student] = $this->create_assignment();
+        $recordid = $this->create_record($assign->cmid, $student->id, 'Essay text', [
+            'externalid' => '504',
+            'status' => \plagiarism_plugin_uniwise::STATUS_COMPLETE,
+            'score' => 40,
+            'reporturl' => 'https://viewer.example.com/?token=old',
+            'timemodified' => 1000,
+        ]);
+
+        // Same status and score; only the viewer link differs, which changes on every API call.
+        $record = $DB->get_record('plagiarism_uniwise_files', ['id' => $recordid]);
+        plagiarism_uniwise_update_from_document($record, $this->api_document('504', 'complete', 0.40));
+        $this->assertEquals(1000, $DB->get_field('plagiarism_uniwise_files', 'timemodified', ['id' => $recordid]));
+
+        plagiarism_uniwise_update_from_document($record, $this->api_document('504', 'complete', 0.55));
+        $record = $DB->get_record('plagiarism_uniwise_files', ['id' => $recordid]);
+        $this->assertEquals(55, $record->score);
+        $this->assertGreaterThan(1000, $record->timemodified);
     }
 }

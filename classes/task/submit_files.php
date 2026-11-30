@@ -120,8 +120,11 @@ class submit_files extends \core\task\scheduled_task {
         }
     }
 
+    /** @var int Seconds between checks of a preliminary result, which can change for 24 hours after analysis. */
+    private const PRELIMINARY_POLL_INTERVAL = HOURSECS;
+
     /**
-     * Poll the external service for results on submitted files.
+     * Poll the external service for results on submitted files and on preliminary results.
      *
      * @param \moodle_database $DB
      * @param \plagiarism_uniwise\api_client $client
@@ -129,8 +132,13 @@ class submit_files extends \core\task\scheduled_task {
     private function poll_submitted_results(\moodle_database $DB, \plagiarism_uniwise\api_client $client): void {
         $records = $DB->get_records_select(
             'plagiarism_uniwise_files',
-            "status = :status AND externalid IS NOT NULL AND externalid != ''",
-            ['status' => 1],
+            "externalid IS NOT NULL AND externalid != ''
+             AND (status = :submitted OR (status = :preliminary AND timemodified < :recheck))",
+            [
+                'submitted' => \plagiarism_plugin_uniwise::STATUS_SUBMITTED,
+                'preliminary' => \plagiarism_plugin_uniwise::STATUS_PRELIMINARY,
+                'recheck' => time() - self::PRELIMINARY_POLL_INTERVAL,
+            ],
             'timemodified ASC',
             '*',
             0,
@@ -140,32 +148,28 @@ class submit_files extends \core\task\scheduled_task {
         foreach ($records as $record) {
             try {
                 $result = $client->get_submission_status($record->externalid);
+                plagiarism_uniwise_update_from_document($record, $result);
 
-                $externalstatus = $result['status'] ?? '';
-
-                if ($externalstatus === 'complete' || $externalstatus === 'available') {
-                    $record->status = 2; // Complete.
-                    // API returns score as float 0-1, convert to integer percentage.
-                    $rawscore = $result['result']['score'] ?? 0;
-                    $record->score = (int) round($rawscore * 100);
-                    $record->reporturl = $result['result']['viewerLink'] ?? '';
-                    $record->errorresponse = null;
-                    $record->timemodified = time();
-                    $DB->update_record('plagiarism_uniwise_files', $record);
-
+                if ((int) $record->status === \plagiarism_plugin_uniwise::STATUS_COMPLETE) {
                     mtrace("Originality: Result received for {$record->id}, score: {$record->score}%.");
-                } else if ($externalstatus === 'failed') {
-                    $record->status = 3; // Error.
-                    $record->errorresponse = $result['detail'] ?? get_string('externalprocessingfailed', 'plagiarism_uniwise');
-                    $record->timemodified = time();
-                    $DB->update_record('plagiarism_uniwise_files', $record);
-
+                } else if ((int) $record->status === \plagiarism_plugin_uniwise::STATUS_PRELIMINARY) {
+                    mtrace("Originality: Preliminary result for {$record->id}, score: {$record->score}%.");
+                } else if ((int) $record->status === \plagiarism_plugin_uniwise::STATUS_ERROR) {
                     mtrace("Originality: External error for {$record->id}: {$record->errorresponse}");
                 }
-                // If still "in_progress", do nothing — we'll check again next run.
+            } catch (\plagiarism_uniwise\api_exception $e) {
+                if ($e->is_not_found()) {
+                    plagiarism_uniwise_mark_document_missing($record);
+                    mtrace("Originality: Document {$record->externalid} for {$record->id} no longer exists.");
+                    continue;
+                }
+                mtrace("Originality: Poll failed for {$record->id}: " . $e->getMessage());
             } catch (\Exception $e) {
                 mtrace("Originality: Poll failed for {$record->id}: " . $e->getMessage());
             }
+
+            // Move the record to the back of the queue so records still waiting do not starve the rest.
+            $DB->set_field('plagiarism_uniwise_files', 'timemodified', time(), ['id' => $record->id]);
         }
     }
 }

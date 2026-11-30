@@ -45,6 +45,15 @@ class api_client {
     /** @var int Token expiry timestamp. */
     private int $tokenexpiry = 0;
 
+    /** @var int Seconds to wait for a connection to the API. */
+    private const CONNECT_TIMEOUT = 10;
+
+    /** @var int Seconds to wait for a response; report links are rendered while pages load, so keep this short. */
+    private const REQUEST_TIMEOUT = 15;
+
+    /** @var int Seconds to wait for a document upload, which runs in a background task. */
+    private const UPLOAD_TIMEOUT = 300;
+
     /**
      * Create the API client from plugin config.
      *
@@ -119,7 +128,7 @@ class api_client {
 
         if ($httpcode !== 200 || empty($data['access_token'])) {
             $error = $data['error_description'] ?? $data['error'] ?? $data['message'] ?? $response;
-            throw new \moodle_exception('apierror', 'plagiarism_uniwise', '', $error);
+            throw new api_exception($httpcode, $error);
         }
 
         $this->accesstoken = $data['access_token'];
@@ -146,10 +155,18 @@ class api_client {
      * @param array|string $params POST body (array for multipart, string for raw).
      * @param array $headers Additional request headers.
      * @param bool $auth Whether to send the bearer token.
+     * @param int $timeout Seconds to wait for the whole request.
      * @return array [int $httpcode, string $body]
-     * @throws \moodle_exception On transport failure or blocked URL.
+     * @throws api_exception On transport failure, timeout or blocked URL.
      */
-    private function send(string $method, string $url, $params = '', array $headers = [], bool $auth = true): array {
+    private function send(
+        string $method,
+        string $url,
+        $params = '',
+        array $headers = [],
+        bool $auth = true,
+        int $timeout = self::REQUEST_TIMEOUT
+    ): array {
         global $CFG;
         require_once($CFG->libdir . '/filelib.php');
 
@@ -160,6 +177,11 @@ class api_client {
 
         $curl = new \curl();
         $curl->setHeader($headers);
+        // Moodle's curl has no overall timeout by default, so an unresponsive API would hang the page indefinitely.
+        $curl->setopt([
+            'CURLOPT_CONNECTTIMEOUT' => self::CONNECT_TIMEOUT,
+            'CURLOPT_TIMEOUT' => $timeout,
+        ]);
 
         if ($method === 'GET') {
             $response = $curl->get($url);
@@ -170,7 +192,7 @@ class api_client {
         }
 
         if (!empty($curl->error)) {
-            throw new \moodle_exception('apierror', 'plagiarism_uniwise', '', 'cURL error: ' . $curl->error);
+            throw new api_exception(0, 'cURL error: ' . $curl->error);
         }
 
         return [(int) ($curl->get_info()['http_code'] ?? 0), (string) $response];
@@ -248,7 +270,7 @@ class api_client {
             'index'   => $index ? 'true' : 'false',
             'analyze' => 'true',
             'context' => $context,
-        ]);
+        ], [], true, self::UPLOAD_TIMEOUT);
 
         return $this->decode_response($httpcode, $response);
     }
@@ -259,14 +281,14 @@ class api_client {
      * @param int $httpcode HTTP status code.
      * @param string $response Raw response body.
      * @return array
-     * @throws \moodle_exception
+     * @throws api_exception
      */
     private function decode_response(int $httpcode, string $response): array {
         $data = json_decode($response, true);
 
         if ($httpcode < 200 || $httpcode >= 300 || !is_array($data)) {
             $error = $this->extract_api_error(is_array($data) ? $data : null, $response);
-            throw new \moodle_exception('apierror', 'plagiarism_uniwise', '', $error);
+            throw new api_exception($httpcode, $error);
         }
 
         return $data;
@@ -286,25 +308,27 @@ class api_client {
      *
      * @param string $contextkey The context key to filter by (e.g. 'moodle_cm_id').
      * @param string $contextvalue The value to match.
-     * @return array The decoded JSON response with all matching documents under 'documents'.
-     * @throws \moodle_exception On request failure.
+     * @return array The matching documents under 'documents'; 'hasMore' is true only if the page cap was reached.
+     * @throws api_exception On request failure.
      */
     public function search_documents(string $contextkey, string $contextvalue): array {
         $documents = [];
         $offset = 0;
+        $hasmore = false;
 
         for ($page = 0; $page < self::SEARCH_MAX_PAGES; $page++) {
             $data = $this->search_documents_page($contextkey, $contextvalue, self::SEARCH_PAGE_SIZE, $offset);
-            $documents = array_merge($documents, $data['documents'] ?? []);
+            array_push($documents, ...($data['documents'] ?? []));
 
-            if (empty($data['hasMore'])) {
+            $hasmore = !empty($data['hasMore']);
+            if (!$hasmore) {
                 break;
             }
             // The API filters some documents after paginating, so advance by the page size, not the count returned.
             $offset += self::SEARCH_PAGE_SIZE;
         }
 
-        return ['documents' => $documents, 'hasMore' => false];
+        return ['documents' => $documents, 'hasMore' => $hasmore];
     }
 
     /**
@@ -360,7 +384,7 @@ class api_client {
         if ($httpcode >= 300 && $httpcode !== 404) {
             $data = json_decode($response, true);
             $error = $this->extract_api_error(is_array($data) ? $data : null, $response);
-            throw new \moodle_exception('apierror', 'plagiarism_uniwise', '', $error);
+            throw new api_exception($httpcode, $error);
         }
     }
 

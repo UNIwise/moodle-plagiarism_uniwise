@@ -29,6 +29,9 @@ namespace plagiarism_uniwise;
 
 defined('MOODLE_INTERNAL') || die();
 
+global $CFG;
+require_once(__DIR__ . '/api_mock_trait.php');
+
 /**
  * Tests for the api_client class.
  *
@@ -36,6 +39,8 @@ defined('MOODLE_INTERNAL') || die();
  */
 #[\PHPUnit\Framework\Attributes\CoversClass(\plagiarism_uniwise\api_client::class)]
 final class api_client_test extends \advanced_testcase {
+    use api_mock_trait;
+
     // Constructor / URL normalization.
 
     /**
@@ -301,5 +306,56 @@ final class api_client_test extends \advanced_testcase {
 
         $result = $method->invoke($client, [], 'fallback');
         $this->assertEquals('fallback', $result);
+    }
+
+    // Error status codes and search paging.
+
+    /**
+     * Test API errors keep the HTTP status code, so a deleted document can be told apart from an outage.
+     *
+     * @covers \plagiarism_uniwise\api_client::decode_response
+     * @covers \plagiarism_uniwise\api_exception
+     */
+    public function test_decode_response_keeps_http_status_code(): void {
+        $client = new api_client('https://api.example.com', 'id', 'secret');
+        $method = new \ReflectionMethod($client, 'decode_response');
+        $method->setAccessible(true);
+
+        try {
+            $method->invoke($client, 404, '{"title":"Not Found","status":404}');
+            $this->fail('Expected an api_exception.');
+        } catch (api_exception $e) {
+            $this->assertSame(404, $e->httpcode);
+            $this->assertTrue($e->is_not_found());
+            $this->assertStringContainsString('Not Found', $e->getMessage());
+        }
+
+        try {
+            $method->invoke($client, 500, 'Internal error');
+            $this->fail('Expected an api_exception.');
+        } catch (api_exception $e) {
+            $this->assertSame(500, $e->httpcode);
+            $this->assertFalse($e->is_not_found());
+        }
+    }
+
+    /**
+     * Test the search follows the API's pages until no more documents are available.
+     *
+     * @covers \plagiarism_uniwise\api_client::search_documents
+     */
+    public function test_search_documents_follows_pages(): void {
+        $this->resetAfterTest();
+        $this->configure_api();
+        $this->queue_api_responses([
+            ['documents' => [$this->api_document('1', 'complete', 0.1), $this->api_document('2', 'complete', 0.2)],
+                'hasMore' => true],
+            ['documents' => [$this->api_document('3', 'available', 0.3)], 'hasMore' => false],
+        ]);
+
+        $result = api_client::create()->search_documents('moodle_cm_id', '42');
+
+        $this->assertEquals([1, 2, 3], array_column($result['documents'], 'id'));
+        $this->assertFalse($result['hasMore']);
     }
 }

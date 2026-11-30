@@ -62,11 +62,19 @@ try {
     $document = $client->get_submission_status($filerecord->externalid);
 } catch (\Exception $e) {
     debugging($e->getMessage(), DEBUG_DEVELOPER);
+    // A document deleted from Originality will not come back, so say so instead of asking the user to retry.
+    $missing = $e instanceof \plagiarism_uniwise\api_exception && $e->is_not_found();
+    if ($missing) {
+        plagiarism_uniwise_mark_document_missing($filerecord);
+    }
     $PAGE->set_url(new moodle_url('/plagiarism/uniwise/report.php', ['id' => $id]));
     $PAGE->set_context($context);
     $PAGE->set_title(get_string('viewreport', 'plagiarism_uniwise'));
     echo $OUTPUT->header();
-    echo $OUTPUT->notification(get_string('report_fetch_error', 'plagiarism_uniwise'), 'error');
+    echo $OUTPUT->notification(
+        get_string($missing ? 'report_deleted' : 'report_fetch_error', 'plagiarism_uniwise'),
+        $missing ? 'warning' : 'error'
+    );
     echo $OUTPUT->footer();
     die;
 }
@@ -84,15 +92,8 @@ if (empty($viewerlink)) {
     die;
 }
 
-// Update the stored report URL and score if available.
-$update = new stdClass();
-$update->id = $filerecord->id;
-$update->reporturl = $viewerlink;
-if (isset($document['result']['score'])) {
-    $update->score = (int) round($document['result']['score'] * 100);
-}
-$update->timemodified = time();
-$DB->update_record('plagiarism_uniwise_files', $update);
+// Keep the stored status and score in step with what the report will show.
+plagiarism_uniwise_update_from_document($filerecord, $document);
 
 // Redirect to the external report viewer.
 redirect($viewerlink);

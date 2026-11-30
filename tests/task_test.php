@@ -28,6 +28,7 @@ defined('MOODLE_INTERNAL') || die();
 
 global $CFG;
 require_once($CFG->dirroot . '/plagiarism/uniwise/lib.php');
+require_once(__DIR__ . '/api_mock_trait.php');
 
 /**
  * Tests for the task classes.
@@ -40,6 +41,8 @@ require_once($CFG->dirroot . '/plagiarism/uniwise/lib.php');
 #[\PHPUnit\Framework\Attributes\CoversClass(\plagiarism_uniwise\task\delete_from_originality::class)]
 #[\PHPUnit\Framework\Attributes\CoversClass(\plagiarism_uniwise\task\submit_files::class)]
 final class task_test extends \advanced_testcase {
+    use api_mock_trait;
+
     // Submit to originality - record not found.
 
     /**
@@ -278,5 +281,52 @@ final class task_test extends \advanced_testcase {
         $name = $task->get_name();
         $this->assertNotEmpty($name);
         $this->assertIsString($name);
+    }
+
+    // Polling for results.
+
+    /**
+     * Test a preliminary result is polled again until the API reports it as complete.
+     *
+     * @covers \plagiarism_uniwise\task\submit_files::execute
+     */
+    public function test_submit_files_task_polls_preliminary_result_until_complete(): void {
+        global $DB;
+        $this->resetAfterTest();
+        $this->configure_api();
+
+        $course = $this->getDataGenerator()->create_course();
+        $student = $this->getDataGenerator()->create_and_enrol($course, 'student');
+        $assign = $this->getDataGenerator()->create_module('assign', ['course' => $course->id]);
+        $recordid = $DB->insert_record('plagiarism_uniwise_files', (object) [
+            'cm' => $assign->cmid,
+            'userid' => $student->id,
+            'identifier' => sha1('Essay text'),
+            'submissiontype' => 'onlinetext',
+            'externalid' => '601',
+            'status' => \plagiarism_plugin_uniwise::STATUS_SUBMITTED,
+            'attempts' => 1,
+            'timecreated' => time() - DAYSECS,
+            'timemodified' => time() - DAYSECS,
+        ]);
+        $task = new \plagiarism_uniwise\task\submit_files();
+
+        $this->queue_api_responses([$this->api_document('601', 'available', 0.30)]);
+        ob_start();
+        $task->execute();
+        $this->assertStringContainsString('Preliminary result', ob_get_clean());
+        $record = $DB->get_record('plagiarism_uniwise_files', ['id' => $recordid]);
+        $this->assertEquals(\plagiarism_plugin_uniwise::STATUS_PRELIMINARY, $record->status);
+        $this->assertEquals(30, $record->score);
+
+        // An hour later the API reports the final result.
+        $DB->set_field('plagiarism_uniwise_files', 'timemodified', time() - HOURSECS - 1, ['id' => $recordid]);
+        $this->queue_api_responses([$this->api_document('601', 'complete', 0.35)]);
+        ob_start();
+        $task->execute();
+        $this->assertStringContainsString('Result received', ob_get_clean());
+        $record = $DB->get_record('plagiarism_uniwise_files', ['id' => $recordid]);
+        $this->assertEquals(\plagiarism_plugin_uniwise::STATUS_COMPLETE, $record->status);
+        $this->assertEquals(35, $record->score);
     }
 }

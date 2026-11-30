@@ -54,7 +54,12 @@ class submit_to_originality extends \core\task\adhoc_task {
         }
 
         // Already successfully submitted or completed — nothing to do.
-        if ((int) $record->status === 1 || (int) $record->status === 2) {
+        $submitted = [
+            \plagiarism_plugin_uniwise::STATUS_SUBMITTED,
+            \plagiarism_plugin_uniwise::STATUS_COMPLETE,
+            \plagiarism_plugin_uniwise::STATUS_PRELIMINARY,
+        ];
+        if (in_array((int) $record->status, $submitted, true)) {
             mtrace("Originality submit task: record {$recordid} already submitted/complete, skipping.");
             return;
         }
