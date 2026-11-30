@@ -73,10 +73,15 @@ class provider implements
      *
      * @param int $userid The user to export.
      * @param \context $context The context to export.
-     * @param array $subcontext The subcontext within the context to export this information to.
-     * @param array $linkarray The link array used to display information for a specific item.
+     * @param string[] $subcontext The subcontext within the context to export this information to.
+     * @param array<string, mixed> $linkarray The link array used to display information for a specific item.
      */
-    public static function export_plagiarism_user_data(int $userid, \context $context, array $subcontext, array $linkarray) {
+    public static function export_plagiarism_user_data(
+        int $userid,
+        \context $context,
+        array $subcontext,
+        array $linkarray
+    ): void {
         global $DB;
 
         if (empty($userid) || $context->contextlevel != CONTEXT_MODULE) {
@@ -118,7 +123,7 @@ class provider implements
      *
      * @param \context $context The context to delete user data for.
      */
-    public static function delete_plagiarism_for_context(\context $context) {
+    public static function delete_plagiarism_for_context(\context $context): void {
         if ($context->contextlevel != CONTEXT_MODULE) {
             return;
         }
@@ -132,7 +137,7 @@ class provider implements
      * @param int $userid The user to delete.
      * @param \context $context The context to refine the deletion.
      */
-    public static function delete_plagiarism_for_user(int $userid, \context $context) {
+    public static function delete_plagiarism_for_user(int $userid, \context $context): void {
         if ($context->contextlevel != CONTEXT_MODULE) {
             return;
         }
@@ -143,10 +148,10 @@ class provider implements
     /**
      * Delete all user information for the provided users and context.
      *
-     * @param array $userids The users to delete.
+     * @param int[] $userids The users to delete.
      * @param \context $context The context to refine the deletion.
      */
-    public static function delete_plagiarism_for_users(array $userids, \context $context) {
+    public static function delete_plagiarism_for_users(array $userids, \context $context): void {
         if (empty($userids) || $context->contextlevel != CONTEXT_MODULE) {
             return;
         }
@@ -159,7 +164,7 @@ class provider implements
     /**
      * Delete local records and queue deletion of the documents from the external service.
      *
-     * @param array $conditions Conditions for plagiarism_uniwise_files.
+     * @param array<string, mixed> $conditions Conditions for plagiarism_uniwise_files.
      */
     protected static function delete_records(array $conditions): void {
         global $DB;

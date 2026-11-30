@@ -1,0 +1,14 @@
+<?xml version="1.0"?>
+<ruleset name="plagiarism_uniwise">
+    <description>Moodle coding standard for the plagiarism_uniwise plugin.</description>
+
+    <rule ref="moodle"/>
+
+    <file>.</file>
+    <exclude-pattern>*/vendor/*</exclude-pattern>
+    <exclude-pattern>*/.phpstan/cache/*</exclude-pattern>
+    <exclude-pattern>*/.phpstan/moodle-aliases.php</exclude-pattern>
+
+    <arg name="extensions" value="php"/>
+    <arg value="sp"/>
+</ruleset>

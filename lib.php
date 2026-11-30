@@ -55,7 +55,10 @@ class plagiarism_plugin_uniwise extends plagiarism_plugin {
     /** @var int Maximum number of documents missing from a search that are looked up one by one per request. */
     private const MAX_MISSING_LOOKUPS = 5;
 
-    /** @var array Search results per course module: 'documents' keyed by ID and whether the search was 'complete'. */
+    /**
+     * @var array<int, array{documents: array<string, array<string, mixed>>, complete: bool}> Search results per course
+     * module: 'documents' keyed by ID and whether the search was 'complete'.
+     */
     private static $searchcache = [];
 
     /** @var int Number of documents looked up one by one in this request. */
@@ -64,7 +67,7 @@ class plagiarism_plugin_uniwise extends plagiarism_plugin {
     /**
      * Hook to allow plagiarism specific information to be displayed beside a submission.
      *
-     * @param array $linkarray Contains all relevant information for the plugin to generate a link.
+     * @param array<string, mixed> $linkarray Contains all relevant information for the plugin to generate a link.
      * @return string
      */
     public function get_links($linkarray) {
@@ -101,17 +104,17 @@ class plagiarism_plugin_uniwise extends plagiarism_plugin {
             'identifier' => $identifier,
         ]);
 
-        if (!$filerecord) {
+        if (!$filerecord instanceof stdClass) {
             return '';
         }
 
         // Refresh the local record from the API. When the API cannot be reached, the stored status is shown.
         if (!empty($filerecord->externalid)) {
-            $search = static::search_activity_documents($cmid);
+            $search = self::search_activity_documents($cmid);
             $document = $search['documents'][$filerecord->externalid] ?? null;
             if ($document === null && $search['complete']) {
                 // The search worked but did not return this document, so it may have been deleted from Originality.
-                $document = static::lookup_missing_document($filerecord);
+                $document = self::lookup_missing_document($filerecord);
             }
             if ($document !== null) {
                 plagiarism_uniwise_update_from_document($filerecord, $document);
@@ -122,7 +125,7 @@ class plagiarism_plugin_uniwise extends plagiarism_plugin {
             return '';
         }
 
-        return static::render_status($filerecord);
+        return self::render_status($filerecord);
     }
 
     /**
@@ -131,7 +134,8 @@ class plagiarism_plugin_uniwise extends plagiarism_plugin {
      * Grading pages call get_links() for every submission, so the documents are searched once and cached.
      *
      * @param int $cmid Course module ID.
-     * @return array 'documents' keyed by document ID, and 'complete' (false if the search failed or was cut short).
+     * @return array{documents: array<string, array<string, mixed>>, complete: bool} 'documents' keyed by document ID,
+     *     and 'complete' (false if the search failed or was cut short).
      */
     private static function search_activity_documents(int $cmid): array {
         if (isset(self::$searchcache[$cmid])) {
@@ -164,7 +168,7 @@ class plagiarism_plugin_uniwise extends plagiarism_plugin {
      * Only a few documents are looked up per request, so a misbehaving search cannot slow pages down.
      *
      * @param stdClass $filerecord The plagiarism_uniwise_files record (updated in place if the document is missing).
-     * @return array|null The document, or null if it is missing or could not be fetched.
+     * @return array<string, mixed>|null The document, or null if it is missing or could not be fetched.
      */
     private static function lookup_missing_document(stdClass $filerecord): ?array {
         $hasresult = [self::STATUS_SUBMITTED, self::STATUS_COMPLETE, self::STATUS_PRELIMINARY];
@@ -243,9 +247,9 @@ class plagiarism_plugin_uniwise extends plagiarism_plugin {
      *
      * Not named save_form_elements() as Moodle emits a deprecation notice when that is overridden.
      *
-     * @param object $data Data from an mform submission.
+     * @param stdClass $data Data from an mform submission.
      */
-    public function save_activity_settings($data) {
+    public function save_activity_settings(stdClass $data): void {
         global $DB;
         if (!isset($data->coursemodule)) {
             return;
@@ -274,12 +278,13 @@ class plagiarism_plugin_uniwise extends plagiarism_plugin {
     }
 
     /**
-     * hook to add plagiarism specific settings to a module settings page
-     * @param object $mform  - Moodle form
-     * @param object $context - current context
-     * @param string $modulename - name of the module
+     * Add the plugin's settings to an activity settings form.
+     *
+     * @param MoodleQuickForm $mform The activity settings form.
+     * @param context $context The current context.
+     * @param string $modulename Name of the module, e.g. 'assign' or 'mod_assign'.
      */
-    public function get_form_elements_module($mform, $context, $modulename = '') {
+    public function get_form_elements_module(MoodleQuickForm $mform, context $context, string $modulename = ''): void {
         global $DB;
 
         $plagiarismsettings = (array) get_config('plagiarism_uniwise');
@@ -373,7 +378,8 @@ class plagiarism_plugin_uniwise extends plagiarism_plugin {
             $output .= $OUTPUT->box_start('generalbox boxaligncenter', 'intro');
             $formatoptions = new stdClass();
             $formatoptions->noclean = true;
-            $output .= format_text($plagiarismsettings['originality_student_disclosure'], FORMAT_MOODLE, $formatoptions);
+            // FORMAT_MOODLE is defined as a string, but format_text() is documented to take an int.
+            $output .= format_text($plagiarismsettings['originality_student_disclosure'], (int) FORMAT_MOODLE, $formatoptions);
             $output .= $OUTPUT->box_end();
         }
         return $output;
@@ -429,7 +435,7 @@ class plagiarism_plugin_uniwise extends plagiarism_plugin {
      * Check if a module type is supported and enabled in global settings.
      *
      * @param string $modulename Module name (e.g. 'assign', 'mod_assign').
-     * @param array|null $settings Global plugin settings (loaded if null).
+     * @param array<string, mixed>|null $settings Global plugin settings (loaded if null).
      * @return bool
      */
     public static function is_module_supported(string $modulename, ?array $settings = null): bool {
@@ -453,7 +459,7 @@ class plagiarism_plugin_uniwise extends plagiarism_plugin {
      *
      * Most activities pass 'cmid', but the essay question renderer only passes 'context' (a context ID).
      *
-     * @param array $linkarray The link array.
+     * @param array<string, mixed> $linkarray The link array.
      * @return int Course module ID, or 0 if it cannot be determined.
      */
     public static function get_cmid_from_linkarray(array $linkarray): int {
@@ -464,10 +470,10 @@ class plagiarism_plugin_uniwise extends plagiarism_plugin {
             return 0;
         }
 
-        $context = $linkarray['context'] instanceof \context
+        $context = $linkarray['context'] instanceof \core\context
             ? $linkarray['context']
-            : \context::instance_by_id((int) $linkarray['context'], IGNORE_MISSING);
-        if (!$context || $context->contextlevel != CONTEXT_MODULE) {
+            : \core\context::instance_by_id((int) $linkarray['context'], IGNORE_MISSING);
+        if (!$context instanceof \core\context || $context->contextlevel != CONTEXT_MODULE) {
             return 0;
         }
         return (int) $context->instanceid;
@@ -495,7 +501,7 @@ class plagiarism_plugin_uniwise extends plagiarism_plugin {
  * submission on every view. The viewer link changes on every API call and is only stored when none is stored yet.
  *
  * @param stdClass $record The record to update (changed in place).
- * @param array $document The document from the API.
+ * @param array<string, mixed> $document The document from the API.
  */
 function plagiarism_uniwise_update_from_document(stdClass $record, array $document): void {
     global $DB;
@@ -682,7 +688,7 @@ function plagiarism_uniwise_queue_delete(\stdClass $record): void {
  * @param moodleform_mod $formwrapper The form wrapper.
  * @param MoodleQuickForm $mform The form.
  */
-function plagiarism_uniwise_coursemodule_standard_elements($formwrapper, $mform) {
+function plagiarism_uniwise_coursemodule_standard_elements(moodleform_mod $formwrapper, MoodleQuickForm $mform): void {
     $plugin = new plagiarism_plugin_uniwise();
     $context = $formwrapper->get_context();
     $plugin->get_form_elements_module($mform, $context, $formwrapper->get_current()->modulename ?? '');
@@ -696,7 +702,7 @@ function plagiarism_uniwise_coursemodule_standard_elements($formwrapper, $mform)
  * @param stdClass $course The course object.
  * @return stdClass The (possibly modified) data.
  */
-function plagiarism_uniwise_coursemodule_edit_post_actions($data, $course) {
+function plagiarism_uniwise_coursemodule_edit_post_actions(stdClass $data, stdClass $course): stdClass {
     $plugin = new plagiarism_plugin_uniwise();
     $plugin->save_activity_settings($data);
     return $data;

@@ -89,8 +89,11 @@ final class provider_test extends \core_privacy\tests\provider_testcase {
         $context = \context_module::instance($assign->cmid);
         provider::export_plagiarism_user_data($student->id, $context, [], []);
 
+        /** @var \core_privacy\tests\request\content_writer $writer */
         $writer = writer::with_context($context);
         $this->assertTrue($writer->has_any_data());
+        // The plugin exports its data as an object.
+        /** @var \stdClass $data */
         $data = $writer->get_related_data([], 'plagiarism_uniwise');
         $this->assertCount(1, $data->submissions);
         $this->assertEquals('essay.pdf', $data->submissions[0]->filename);

@@ -1,0 +1,4 @@
+/vendor/
+/.phpstan/cache/
+/.phpstan/moodle-aliases.php
+.DS_Store

@@ -31,7 +31,8 @@ require_login();
 
 global $DB, $PAGE, $OUTPUT;
 
-// Load the file record.
+// Load the file record (MUST_EXIST, so never false).
+/** @var stdClass $filerecord */
 $filerecord = $DB->get_record('plagiarism_uniwise_files', ['id' => $id], '*', MUST_EXIST);
 
 // Check the user has access to the course module.

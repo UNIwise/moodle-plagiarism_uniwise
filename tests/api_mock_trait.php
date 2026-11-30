@@ -50,12 +50,12 @@ trait api_mock_trait {
     /**
      * Queue API responses, returned in the given order by the next curl requests (always with HTTP 200).
      *
-     * @param array[] $responses Response bodies, encoded as JSON.
+     * @param array<int, array<string, mixed>> $responses Response bodies, encoded as JSON.
      */
     protected function queue_api_responses(array $responses): void {
         // Moodle's curl mock pops responses from the end of its list.
         foreach (array_reverse($responses) as $response) {
-            \curl::mock_response(json_encode($response));
+            \curl::mock_response(json_encode($response, JSON_THROW_ON_ERROR));
         }
     }
 
@@ -65,7 +65,7 @@ trait api_mock_trait {
      * @param string $id Document ID.
      * @param string $status API status (in_progress, available, complete or failed).
      * @param float|null $score Score from 0 to 1.
-     * @return array
+     * @return array<string, mixed>
      */
     protected function api_document(string $id, string $status, ?float $score = null): array {
         $result = $score === null ? [] : ['score' => $score, 'viewerLink' => 'https://viewer.example.com/?token=' . $id];

@@ -68,7 +68,7 @@ if (($data = $mform->get_data()) && confirm_sesskey()) {
             $data->$cb = 0;
         }
     }
-    foreach ($data as $field => $value) {
+    foreach ((array) $data as $field => $value) {
         if (strpos($field, 'originality') === 0) {
             set_config($field, $value, 'plagiarism_uniwise');
         }

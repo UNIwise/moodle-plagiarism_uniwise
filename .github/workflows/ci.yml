@@ -125,3 +125,22 @@ jobs:
       - name: PHPUnit tests
         if: ${{ !cancelled() }}
         run: moodle-plugin-ci phpunit
+
+      - name: Install development tools
+        if: ${{ !cancelled() }}
+        working-directory: plugin
+        run: composer install --no-interaction --no-progress
+
+      - name: PHP CodeSniffer (plugin ruleset)
+        if: ${{ !cancelled() }}
+        working-directory: plugin
+        run: vendor/bin/phpcs
+
+      - name: PHPStan (level 8)
+        if: ${{ !cancelled() }}
+        working-directory: plugin
+        env:
+          MOODLE_DIR: ${{ github.workspace }}/moodle
+        run: |
+          php .phpstan/generate-moodle-aliases.php "$MOODLE_DIR"
+          vendor/bin/phpstan analyse --memory-limit=2G --no-progress

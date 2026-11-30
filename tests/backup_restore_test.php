@@ -52,7 +52,7 @@ final class backup_restore_test extends \advanced_testcase {
 
         $course = $this->getDataGenerator()->create_course();
         $assign = $this->getDataGenerator()->create_module('assign', ['course' => $course->id]);
-        $cm = get_coursemodule_from_id('assign', $assign->cmid);
+        $cm = get_coursemodule_from_id('assign', $assign->cmid, 0, false, MUST_EXIST);
 
         $data = (object) [
             'coursemodule' => $cm->id,
@@ -64,6 +64,7 @@ final class backup_restore_test extends \advanced_testcase {
         (new \plagiarism_plugin_uniwise())->save_activity_settings($data);
 
         $newcm = duplicate_module($course, $cm);
+        $this->assertNotNull($newcm);
 
         $record = $DB->get_record('plagiarism_uniwise_settings', ['cm' => $newcm->id], '*', MUST_EXIST);
         $this->assertEquals(1, $record->enabled);

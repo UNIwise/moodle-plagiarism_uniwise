@@ -129,7 +129,11 @@ class onlinetext_finder {
         if ($summary !== null) {
             return $summary;
         }
-        return $qa->get_question()->summarise_response($qa->get_last_step()->get_qt_data());
+        $question = $qa->get_question();
+        if (!$question instanceof \question_manually_gradable) {
+            return null;
+        }
+        return $question->summarise_response($qa->get_last_step()->get_qt_data());
     }
 
     /**

@@ -1,0 +1,38 @@
+# PHPStan configuration for plagiarism_uniwise.
+#
+# Analysis needs a Moodle checkout with this plugin installed, given by the MOODLE_DIR environment variable,
+# and stubs for Moodle's legacy class names generated from that checkout:
+#
+#   php .phpstan/generate-moodle-aliases.php "$MOODLE_DIR"
+#   MOODLE_DIR=/path/to/moodle vendor/bin/phpstan analyse
+parameters:
+    level: 8
+    phpVersion: 80100
+    paths:
+        - .
+    excludePaths:
+        analyse:
+            - .phpstan
+        analyseAndScan:
+            - vendor
+            # The installed copy of this plugin inside Moodle would duplicate every class.
+            - %env.MOODLE_DIR%/plagiarism/uniwise (?)
+            - %env.MOODLE_DIR%/node_modules (?)
+    scanDirectories:
+        - %env.MOODLE_DIR%
+    scanFiles:
+        - .phpstan/moodle-aliases.php
+    # Precise types for Moodle core functions whose docblocks are looser than their behaviour.
+    stubFiles:
+        - .phpstan/moodle.stub
+    tmpDir: .phpstan/cache
+    ignoreErrors:
+        # Set up by config.php, or by Moodle before it includes version.php.
+        - '#^Variable \$(CFG|DB|OUTPUT|PAGE|USER|plugin) might not be defined\.$#'
+        # Moodle declares parameters with the legacy name "context", which is an alias of \core\context at runtime
+        # but a separate stub class for PHPStan, so the namespaced context classes look incompatible with it.
+        - '#expects context(\|null)?, core\\context(\\[a-z_]+)?(\|false)? given\.$#'
+        # PHPUnit 10+ attribute for Moodle 5.x; ignored by the PHPUnit 9 that Moodle 4.5 ships.
+        -
+            message: '#^Attribute class PHPUnit\\Framework\\Attributes\\CoversClass does not exist\.$#'
+            reportUnmatched: false
