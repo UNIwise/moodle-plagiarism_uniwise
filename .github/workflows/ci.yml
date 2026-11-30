@@ -3,8 +3,8 @@ name: Moodle Plugin CI
 on:
   push:
     branches: [main, master]
+  # Every pull request, including ones stacked on another feature branch.
   pull_request:
-    branches: [main, master]
 
 jobs:
   test:
