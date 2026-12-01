@@ -820,7 +820,7 @@ final class lib_test extends \advanced_testcase {
     /**
      * Create an assignment with Originality enabled, a teacher and a student.
      *
-     * @return array [assignment, teacher, student]
+     * @return array{0: \stdClass, 1: \stdClass, 2: \stdClass} [assignment, teacher, student]
      */
     private function create_assignment(): array {
         $course = $this->getDataGenerator()->create_course();
@@ -837,7 +837,7 @@ final class lib_test extends \advanced_testcase {
      * @param int $cmid Course module ID.
      * @param int $userid Author.
      * @param string $content The text, which identifies the record.
-     * @param array $fields Fields to set on the record.
+     * @param mixed[] $fields Fields to set on the record.
      * @return int Record ID.
      */
     private function create_record(int $cmid, int $userid, string $content, array $fields): int {

@@ -33,7 +33,7 @@ class plagiarism_uniwise_setup_form extends moodleform {
     /**
      * Define the form elements.
      */
-    public function definition() {
+    public function definition(): void {
         global $CFG;
 
         $mform = $this->_form;

@@ -390,7 +390,9 @@ final class observer_test extends \advanced_testcase {
         // Submit on marking only applies to assignments, so the post is still sent.
         $this->set_activity_settings($forum->cmid, 1, 0, 1);
 
-        $discussion = $this->getDataGenerator()->get_plugin_generator('mod_forum')->create_discussion([
+        /** @var \mod_forum_generator $forumgenerator */
+        $forumgenerator = $this->getDataGenerator()->get_plugin_generator('mod_forum');
+        $discussion = $forumgenerator->create_discussion([
             'course' => $course->id,
             'forum' => $forum->id,
             'userid' => $student->id,
@@ -399,7 +401,7 @@ final class observer_test extends \advanced_testcase {
         $post = $DB->get_record('forum_posts', ['id' => $discussion->firstpost]);
 
         $this->setUser($teacher);
-        forum_trigger_content_uploaded_event($post, get_coursemodule_from_id('forum', $forum->cmid), 'test');
+        forum_trigger_content_uploaded_event($post, get_coursemodule_from_id('forum', $forum->cmid, 0, false, MUST_EXIST), 'test');
 
         $record = $DB->get_record('plagiarism_uniwise_files', ['cm' => $forum->cmid], '*', MUST_EXIST);
         $this->assertEquals($student->id, $record->userid);
@@ -425,7 +427,9 @@ final class observer_test extends \advanced_testcase {
         $workshop = $this->getDataGenerator()->create_module('workshop', ['course' => $course->id]);
         $this->set_activity_settings($workshop->cmid, 1, 0, 0);
 
-        $submissionid = $this->getDataGenerator()->get_plugin_generator('mod_workshop')->create_submission(
+        /** @var \mod_workshop_generator $workshopgenerator */
+        $workshopgenerator = $this->getDataGenerator()->get_plugin_generator('mod_workshop');
+        $submissionid = $workshopgenerator->create_submission(
             $workshop->id,
             $student->id,
             ['content' => 'Student workshop submission']
@@ -461,8 +465,10 @@ final class observer_test extends \advanced_testcase {
         $course = $this->getDataGenerator()->create_course();
         $student = $this->getDataGenerator()->create_and_enrol($course, 'student');
 
+        /** @var \mod_quiz_generator $quizgenerator */
         $quizgenerator = $this->getDataGenerator()->get_plugin_generator('mod_quiz');
         $quiz = $quizgenerator->create_instance(['course' => $course->id, 'questionsperpage' => 0, 'sumgrades' => 2]);
+        /** @var \core_question_generator $questiongenerator */
         $questiongenerator = $this->getDataGenerator()->get_plugin_generator('core_question');
         $category = $questiongenerator->create_question_category();
         $essay = $questiongenerator->create_question('essay', 'plain', ['category' => $category->id]);
@@ -477,6 +483,7 @@ final class observer_test extends \advanced_testcase {
         $quizgenerator->submit_responses($attempt->id, [1 => 'My essay answer', 2 => 'frog'], false, true);
 
         $summary = \mod_quiz\quiz_attempt::create($attempt->id)->get_question_attempt(1)->get_response_summary();
+        $this->assertNotNull($summary);
 
         // Only the essay is recorded.
         $records = $DB->get_records('plagiarism_uniwise_files', ['cm' => $quiz->cmid]);
@@ -501,8 +508,10 @@ final class observer_test extends \advanced_testcase {
         $course = $this->getDataGenerator()->create_course();
         $student = $this->getDataGenerator()->create_and_enrol($course, 'student');
 
+        /** @var \mod_quiz_generator $quizgenerator */
         $quizgenerator = $this->getDataGenerator()->get_plugin_generator('mod_quiz');
         $quiz = $quizgenerator->create_instance(['course' => $course->id, 'sumgrades' => 1]);
+        /** @var \core_question_generator $questiongenerator */
         $questiongenerator = $this->getDataGenerator()->get_plugin_generator('core_question');
         $category = $questiongenerator->create_question_category();
         $essay = $questiongenerator->create_question('essay', 'plain', ['category' => $category->id]);

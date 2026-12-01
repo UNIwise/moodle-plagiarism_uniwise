@@ -42,14 +42,16 @@ final class onlinetext_finder_test extends \advanced_testcase {
         $course = $this->getDataGenerator()->create_course();
         $student = $this->getDataGenerator()->create_and_enrol($course, 'student');
         $forum = $this->getDataGenerator()->create_module('forum', ['course' => $course->id]);
-        $this->getDataGenerator()->get_plugin_generator('mod_forum')->create_discussion([
+        /** @var \mod_forum_generator $forumgenerator */
+        $forumgenerator = $this->getDataGenerator()->get_plugin_generator('mod_forum');
+        $forumgenerator->create_discussion([
             'course' => $course->id,
             'forum' => $forum->id,
             'userid' => $student->id,
             'message' => 'My forum post',
         ]);
 
-        $cm = get_coursemodule_from_id('', $forum->cmid);
+        $cm = get_coursemodule_from_id('', $forum->cmid, 0, false, MUST_EXIST);
         $this->assertSame('My forum post', onlinetext_finder::find($cm, $student->id, sha1('My forum post')));
         $this->assertNull(onlinetext_finder::find($cm, $student->id, sha1('Something else')));
     }
@@ -66,11 +68,13 @@ final class onlinetext_finder_test extends \advanced_testcase {
         $student = $this->getDataGenerator()->create_and_enrol($course, 'student');
         $this->setAdminUser();
         $workshop = $this->getDataGenerator()->create_module('workshop', ['course' => $course->id]);
-        $this->getDataGenerator()->get_plugin_generator('mod_workshop')->create_submission($workshop->id, $student->id, [
+        /** @var \mod_workshop_generator $workshopgenerator */
+        $workshopgenerator = $this->getDataGenerator()->get_plugin_generator('mod_workshop');
+        $workshopgenerator->create_submission($workshop->id, $student->id, [
             'content' => 'My workshop submission',
         ]);
 
-        $cm = get_coursemodule_from_id('', $workshop->cmid);
+        $cm = get_coursemodule_from_id('', $workshop->cmid, 0, false, MUST_EXIST);
         $this->assertSame(
             'My workshop submission',
             onlinetext_finder::find($cm, $student->id, sha1('My workshop submission'))
@@ -91,8 +95,10 @@ final class onlinetext_finder_test extends \advanced_testcase {
         $course = $this->getDataGenerator()->create_course();
         $student = $this->getDataGenerator()->create_and_enrol($course, 'student');
 
+        /** @var \mod_quiz_generator $quizgenerator */
         $quizgenerator = $this->getDataGenerator()->get_plugin_generator('mod_quiz');
         $quiz = $quizgenerator->create_instance(['course' => $course->id, 'questionsperpage' => 0, 'sumgrades' => 1]);
+        /** @var \core_question_generator $questiongenerator */
         $questiongenerator = $this->getDataGenerator()->get_plugin_generator('core_question');
         $category = $questiongenerator->create_question_category();
         $essay = $questiongenerator->create_question('essay', 'plain', ['category' => $category->id]);
@@ -104,8 +110,9 @@ final class onlinetext_finder_test extends \advanced_testcase {
 
         $attemptobj = \mod_quiz\quiz_attempt::create($attempt->id);
         $summary = $attemptobj->get_question_attempt(1)->get_response_summary();
+        $this->assertNotNull($summary);
 
-        $cm = get_coursemodule_from_id('', $quiz->cmid);
+        $cm = get_coursemodule_from_id('', $quiz->cmid, 0, false, MUST_EXIST);
         $this->assertSame('My essay answer', onlinetext_finder::find($cm, $student->id, sha1($summary)));
         $this->assertNull(onlinetext_finder::find($cm, $student->id, sha1('Something else')));
     }
@@ -121,7 +128,7 @@ final class onlinetext_finder_test extends \advanced_testcase {
         $course = $this->getDataGenerator()->create_course();
         $page = $this->getDataGenerator()->create_module('page', ['course' => $course->id]);
 
-        $cm = get_coursemodule_from_id('', $page->cmid);
+        $cm = get_coursemodule_from_id('', $page->cmid, 0, false, MUST_EXIST);
         $this->assertNull(onlinetext_finder::find($cm, 2, sha1('anything')));
     }
 }

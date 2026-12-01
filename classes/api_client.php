@@ -152,11 +152,11 @@ class api_client {
      *
      * @param string $method GET, POST or DELETE.
      * @param string $url The full request URL.
-     * @param array|string $params POST body (array for multipart, string for raw).
-     * @param array $headers Additional request headers.
+     * @param mixed[]|string $params POST body (array for multipart, string for raw).
+     * @param string[] $headers Additional request headers.
      * @param bool $auth Whether to send the bearer token.
      * @param int $timeout Seconds to wait for the whole request.
-     * @return array [int $httpcode, string $body]
+     * @return array{0: int, 1: string} The HTTP status code and the response body.
      * @throws api_exception On transport failure, timeout or blocked URL.
      */
     private function send(
@@ -205,7 +205,7 @@ class api_client {
      * @param int $cmid The course module ID for context.
      * @param int $userid The user who submitted the file.
      * @param bool $index Whether the document should be indexed by the service.
-     * @return array The decoded JSON response from the service, expected to contain at least 'id'.
+     * @return array<string, mixed> The decoded JSON response from the service, expected to contain at least 'id'.
      * @throws \moodle_exception On submission failure.
      */
     public function submit_file(\stored_file $file, int $cmid, int $userid, bool $index = false): array {
@@ -231,7 +231,7 @@ class api_client {
      * @param int $cmid The course module ID.
      * @param int $userid The user who submitted the content.
      * @param bool $index Whether the document should be indexed by the service.
-     * @return array The decoded JSON response.
+     * @return array<string, mixed> The decoded JSON response.
      * @throws \moodle_exception On submission failure.
      */
     public function submit_text(string $content, int $cmid, int $userid, bool $index = false): array {
@@ -252,7 +252,7 @@ class api_client {
      * @param int $cmid The course module ID.
      * @param int $userid The submitting user.
      * @param bool $index Whether the document should be indexed by the service.
-     * @return array The decoded JSON response.
+     * @return array<string, mixed> The decoded JSON response.
      * @throws \moodle_exception On submission failure.
      */
     private function submit_document(\CURLFile $upload, int $cmid, int $userid, bool $index): array {
@@ -263,7 +263,7 @@ class api_client {
             'moodle_course_id' => (string) $courseid,
             'moodle_cm_id'     => (string) $cmid,
             'moodle_user_id'   => (string) $userid,
-        ]);
+        ], JSON_THROW_ON_ERROR);
 
         [$httpcode, $response] = $this->send('POST', $this->apiurl . '/v1/documents', [
             'file'    => $upload,
@@ -280,7 +280,7 @@ class api_client {
      *
      * @param int $httpcode HTTP status code.
      * @param string $response Raw response body.
-     * @return array
+     * @return array<string, mixed>
      * @throws api_exception
      */
     private function decode_response(int $httpcode, string $response): array {
@@ -308,7 +308,8 @@ class api_client {
      *
      * @param string $contextkey The context key to filter by (e.g. 'moodle_cm_id').
      * @param string $contextvalue The value to match.
-     * @return array The matching documents under 'documents'; 'hasMore' is true only if the page cap was reached.
+     * @return array{documents: array<int, array<string, mixed>>, hasMore: bool} The matching documents under 'documents';
+     *     'hasMore' is true only if the page cap was reached.
      * @throws api_exception On request failure.
      */
     public function search_documents(string $contextkey, string $contextvalue): array {
@@ -338,7 +339,7 @@ class api_client {
      * @param string $contextvalue The value to match.
      * @param int $limit Maximum number of documents to return.
      * @param int $offset Number of documents to skip.
-     * @return array The decoded JSON response ('documents' and 'hasMore').
+     * @return array<string, mixed> The decoded JSON response ('documents' and 'hasMore').
      * @throws \moodle_exception On request failure.
      */
     private function search_documents_page(string $contextkey, string $contextvalue, int $limit, int $offset): array {
@@ -346,7 +347,7 @@ class api_client {
             'context' => [
                 $contextkey => $contextvalue,
             ],
-        ]);
+        ], JSON_THROW_ON_ERROR);
 
         [$httpcode, $response] = $this->send(
             'POST',
@@ -362,7 +363,7 @@ class api_client {
      * Poll the external service for the status/result of a submission.
      *
      * @param string $externalid The external submission ID.
-     * @return array The decoded JSON response with status, score, report_url, etc.
+     * @return array<string, mixed> The decoded JSON response with status, score, report_url, etc.
      * @throws \moodle_exception On request failure.
      */
     public function get_submission_status(string $externalid): array {
@@ -391,7 +392,7 @@ class api_client {
     /**
      * Extract a human-readable error message from a UNIwise Originality API error response.
      *
-     * @param array|null $data Decoded JSON response, if available.
+     * @param mixed[]|null $data Decoded JSON response, if available.
      * @param string $rawresponse Raw response body as fallback.
      * @return string
      */

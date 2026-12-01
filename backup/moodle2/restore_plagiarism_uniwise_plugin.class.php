@@ -40,10 +40,15 @@ class restore_plagiarism_uniwise_plugin extends restore_plagiarism_plugin {
     /**
      * Restore a per-activity settings record.
      *
-     * @param array $data
+     * @param mixed[] $data
      */
-    public function process_originality_settings($data) {
+    public function process_originality_settings($data): void {
         global $DB;
+
+        // Settings belong to an activity, so they are only restored by activity tasks.
+        if (!$this->task instanceof restore_activity_task) {
+            return;
+        }
 
         $data = (object) $data;
         $cmid = $this->task->get_moduleid();

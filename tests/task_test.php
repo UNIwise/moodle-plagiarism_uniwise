@@ -280,7 +280,6 @@ final class task_test extends \advanced_testcase {
         $task = new task\submit_files();
         $name = $task->get_name();
         $this->assertNotEmpty($name);
-        $this->assertIsString($name);
     }
 
     // Polling for results.
@@ -314,7 +313,7 @@ final class task_test extends \advanced_testcase {
         $this->queue_api_responses([$this->api_document('601', 'available', 0.30)]);
         ob_start();
         $task->execute();
-        $this->assertStringContainsString('Preliminary result', ob_get_clean());
+        $this->assertStringContainsString('Preliminary result', (string) ob_get_clean());
         $record = $DB->get_record('plagiarism_uniwise_files', ['id' => $recordid]);
         $this->assertEquals(\plagiarism_plugin_uniwise::STATUS_PRELIMINARY, $record->status);
         $this->assertEquals(30, $record->score);
@@ -332,7 +331,7 @@ final class task_test extends \advanced_testcase {
         $this->queue_api_responses([$this->api_document('601', 'complete', 0.35)]);
         ob_start();
         $task->execute();
-        $this->assertStringContainsString('Result received', ob_get_clean());
+        $this->assertStringContainsString('Result received', (string) ob_get_clean());
         $record = $DB->get_record('plagiarism_uniwise_files', ['id' => $recordid]);
         $this->assertEquals(\plagiarism_plugin_uniwise::STATUS_COMPLETE, $record->status);
         $this->assertEquals(35, $record->score);
