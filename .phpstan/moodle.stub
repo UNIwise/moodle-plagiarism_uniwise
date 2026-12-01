@@ -1,0 +1,140 @@
+<?php
+// PHPStan stubs that correct Moodle core docblocks which are looser than what the code actually returns.
+// Only the docblocks are used; PHPStan still reads the real classes and functions from the Moodle checkout.
+
+namespace {
+    /**
+     * Returns null only when called with $reset = true.
+     *
+     * @param bool $reset
+     * @return ($reset is true ? null : file_storage)
+     */
+    function get_file_storage($reset = false) {
+    }
+
+    /**
+     * Returns null only when called with $resetonly = true.
+     *
+     * @param int|stdClass $courseorid
+     * @param int $userid
+     * @param bool $resetonly
+     * @return ($resetonly is true ? null : course_modinfo)
+     */
+    function get_fast_modinfo($courseorid, $userid = 0, $resetonly = false) {
+    }
+
+    /**
+     * Returns false only when the course module is missing and $strictness is not MUST_EXIST (2).
+     *
+     * @param string $modulename
+     * @param int $cmid
+     * @param int $courseid
+     * @param bool|int $sectionnum
+     * @param int $strictness
+     * @return ($strictness is 2 ? stdClass : stdClass|false)
+     */
+    function get_coursemodule_from_id($modulename, $cmid, $courseid = 0, $sectionnum = false, $strictness = IGNORE_MISSING) {
+    }
+
+    abstract class moodle_database {
+        /**
+         * Returns false only when the record is missing and $strictness is not MUST_EXIST (2).
+         *
+         * @param string $table
+         * @param array<string, mixed> $conditions
+         * @param string $fields
+         * @param int $strictness
+         * @return ($strictness is 2 ? stdClass : stdClass|false)
+         */
+        public function get_record($table, array $conditions, $fields = '*', $strictness = IGNORE_MISSING) {
+        }
+    }
+
+    class file_storage {
+        /**
+         * @param int $fileid
+         * @return stored_file|false
+         */
+        public function get_file_by_id($fileid) {
+        }
+
+        /**
+         * @param string $pathnamehash
+         * @return stored_file|false
+         */
+        public function get_file_by_hash($pathnamehash) {
+        }
+    }
+
+    class question_attempt {
+        /**
+         * Null until the question is finished; since Moodle 5.0 that is after the attempt_submitted event.
+         *
+         * @return string|null
+         */
+        public function get_response_summary() {
+        }
+    }
+
+    class stored_file {
+    }
+
+    class course_modinfo {
+    }
+
+    abstract class question_utils {
+        /**
+         * Documented in core as float|string|null, but returns the result of html_to_text().
+         *
+         * @param string $text
+         * @param int $format
+         * @param array<string, mixed> $options
+         * @return string
+         */
+        public static function to_plain_text($text, $format, $options = ['noclean' => 'true']) {
+        }
+    }
+}
+
+namespace core {
+    /**
+     * @implements \IteratorAggregate<string, mixed>
+     */
+    abstract class context extends \stdClass implements \IteratorAggregate {
+        /**
+         * Returns false only when the context is missing and $strictness is not MUST_EXIST (2).
+         *
+         * @param int $id
+         * @param int $strictness
+         * @return ($strictness is 2 ? \core\context : \core\context|false)
+         */
+        public static function instance_by_id($id, $strictness = MUST_EXIST) {
+        }
+    }
+}
+
+namespace core\context {
+    class module extends \core\context {
+        /**
+         * Returns false only when the course module is missing and $strictness is not MUST_EXIST (2).
+         *
+         * @param int $cmid
+         * @param int $strictness
+         * @return ($strictness is 2 ? self : self|false)
+         */
+        public static function instance($cmid, $strictness = MUST_EXIST) {
+        }
+    }
+
+    class course extends \core\context {
+        /**
+         * Returns false only when the course is missing and $strictness is not MUST_EXIST (2).
+         *
+         * @param int $courseid
+         * @param int $strictness
+         * @return ($strictness is 2 ? self : self|false)
+         */
+        public static function instance($courseid, $strictness = MUST_EXIST) {
+        }
+    }
+}

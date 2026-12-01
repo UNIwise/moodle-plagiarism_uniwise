@@ -31,7 +31,7 @@
             <FIELD NAME="externalid" TYPE="char" LENGTH="255" NOTNULL="false" SEQUENCE="false" COMMENT="ID returned by external plagiarism service" />
             <FIELD NAME="reporturl" TYPE="text" NOTNULL="false" SEQUENCE="false" COMMENT="URL to the external plagiarism report" />
             <FIELD NAME="score" TYPE="int" LENGTH="5" NOTNULL="false" SEQUENCE="false" COMMENT="Similarity score percentage from service" />
-            <FIELD NAME="status" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false" COMMENT="0=pending 1=submitted 2=complete 3=submit_error 4=delete_failed" />
+            <FIELD NAME="status" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false" COMMENT="0=pending 1=submitted 2=complete 3=error 4=delete_failed 5=preliminary" />
             <FIELD NAME="attempts" TYPE="int" LENGTH="5" NOTNULL="true" DEFAULT="0" SEQUENCE="false" />
             <FIELD NAME="errorresponse" TYPE="text" NOTNULL="false" SEQUENCE="false" COMMENT="Error message from external service" />
             <FIELD NAME="timecreated" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false" />

@@ -54,7 +54,12 @@ class submit_to_originality extends \core\task\adhoc_task {
         }
 
         // Already successfully submitted or completed — nothing to do.
-        if ((int) $record->status === 1 || (int) $record->status === 2) {
+        $submitted = [
+            \plagiarism_plugin_uniwise::STATUS_SUBMITTED,
+            \plagiarism_plugin_uniwise::STATUS_COMPLETE,
+            \plagiarism_plugin_uniwise::STATUS_PRELIMINARY,
+        ];
+        if (in_array((int) $record->status, $submitted, true)) {
             mtrace("Originality submit task: record {$recordid} already submitted/complete, skipping.");
             return;
         }
@@ -131,15 +136,15 @@ class submit_to_originality extends \core\task\adhoc_task {
      *
      * @param \moodle_database $DB
      * @param \plagiarism_uniwise\api_client $client
-     * @param object $record The plagiarism_uniwise_files record.
+     * @param \stdClass $record The plagiarism_uniwise_files record.
      * @param bool $index Whether the document should be indexed by the service.
-     * @return array The API response.
+     * @return array<string, mixed> The API response.
      * @throws \moodle_exception If the file cannot be found or submitted.
      */
     private function submit_file_record(
         \moodle_database $DB,
         \plagiarism_uniwise\api_client $client,
-        object $record,
+        \stdClass $record,
         bool $index = false
     ): array {
         $fs = get_file_storage();
@@ -200,14 +205,14 @@ class submit_to_originality extends \core\task\adhoc_task {
      * Submit online text content (assignment text, forum post, workshop submission or quiz essay).
      *
      * @param \plagiarism_uniwise\api_client $client
-     * @param object $record The plagiarism_uniwise_files record.
+     * @param \stdClass $record The plagiarism_uniwise_files record.
      * @param bool $index Whether the document should be indexed by the service.
-     * @return array The API response.
+     * @return array<string, mixed> The API response.
      * @throws \moodle_exception If the text content cannot be found or submitted.
      */
     private function submit_onlinetext(
         \plagiarism_uniwise\api_client $client,
-        object $record,
+        \stdClass $record,
         bool $index = false
     ): array {
         $cm = get_coursemodule_from_id('', (int) $record->cm);

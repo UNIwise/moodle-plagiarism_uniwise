@@ -120,6 +120,30 @@ similarity score, report link and external document ID. This is declared
 through the Moodle Privacy API, and data export and deletion requests are
 supported (deletions are also propagated to the external service).
 
+## Development
+
+Coding standard and static analysis tools are installed with Composer:
+
+```bash
+composer install
+```
+
+- **PHP_CodeSniffer** with the Moodle coding standard (`phpcs.xml.dist`):
+  `vendor/bin/phpcs`, or `vendor/bin/phpcbf` to fix what can be fixed automatically.
+- **PHPStan** at level 8 (`phpstan.neon.dist`). It needs a Moodle site with this
+  plugin installed, to read Moodle's classes and to generate stubs for Moodle's
+  legacy class names (`moodle_url`, `context_module` and so on):
+
+  ```bash
+  php .phpstan/generate-moodle-aliases.php /path/to/moodle
+  MOODLE_DIR=/path/to/moodle vendor/bin/phpstan analyse
+  ```
+
+  `.phpstan/moodle.stub` gives PHPStan the precise types of a few Moodle core
+  functions whose docblocks are looser than their behaviour.
+
+Both run in CI on every supported Moodle version, alongside the PHPUnit tests.
+
 ## Bug reports
 
 Please report issues on the

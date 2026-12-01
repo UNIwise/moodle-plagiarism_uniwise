@@ -31,12 +31,43 @@ require_once($CFG->dirroot . '/plagiarism/lib.php');
  * Plagiarism plugin class for the UNIwise Originality service.
  */
 class plagiarism_plugin_uniwise extends plagiarism_plugin {
-    /** @var array Static cache of search results keyed by cmid. */
+    /** @var int Waiting to be uploaded. */
+    public const STATUS_PENDING = 0;
+
+    /** @var int Uploaded and being analysed. */
+    public const STATUS_SUBMITTED = 1;
+
+    /** @var int Final result available. */
+    public const STATUS_COMPLETE = 2;
+
+    /** @var int Upload or analysis failed, or the document no longer exists in Originality. */
+    public const STATUS_ERROR = 3;
+
+    /** @var int Deleting the document from Originality failed. */
+    public const STATUS_DELETE_FAILED = 4;
+
+    /**
+     * @var int Result available but not final: for 24 hours after analysis the score can still change
+     * as documents processed at the same time are compared with it. Shown as complete, but polled until final.
+     */
+    public const STATUS_PRELIMINARY = 5;
+
+    /** @var int Maximum number of documents missing from a search that are looked up one by one per request. */
+    private const MAX_MISSING_LOOKUPS = 5;
+
+    /**
+     * @var array<int, array{documents: array<string, array<string, mixed>>, complete: bool}> Search results per course
+     * module: 'documents' keyed by ID and whether the search was 'complete'.
+     */
     private static $searchcache = [];
+
+    /** @var int Number of documents looked up one by one in this request. */
+    private static $missinglookups = 0;
+
     /**
      * Hook to allow plagiarism specific information to be displayed beside a submission.
      *
-     * @param array $linkarray Contains all relevant information for the plugin to generate a link.
+     * @param mixed[] $linkarray Contains all relevant information for the plugin to generate a link.
      * @return string
      */
     public function get_links($linkarray) {
@@ -44,16 +75,15 @@ class plagiarism_plugin_uniwise extends plagiarism_plugin {
 
         $cmid = static::get_cmid_from_linkarray($linkarray);
         $userid = (int) ($linkarray['userid'] ?? 0);
-        $output = '';
 
         if (empty($cmid) || empty($userid)) {
-            return $output;
+            return '';
         }
 
         // Check plugin is enabled for this activity.
         $modsettings = $DB->get_record('plagiarism_uniwise_settings', ['cm' => $cmid]);
         if (empty($modsettings) || empty($modsettings->enabled)) {
-            return $output;
+            return '';
         }
 
         // Determine the identifier to look up.
@@ -65,7 +95,7 @@ class plagiarism_plugin_uniwise extends plagiarism_plugin {
         }
 
         if (empty($identifier)) {
-            return $output;
+            return '';
         }
 
         $filerecord = $DB->get_record('plagiarism_uniwise_files', [
@@ -74,150 +104,142 @@ class plagiarism_plugin_uniwise extends plagiarism_plugin {
             'identifier' => $identifier,
         ]);
 
-        if (!$filerecord) {
-            return $output;
+        if (!$filerecord instanceof stdClass) {
+            return '';
         }
 
-        // Batch-fetch all document statuses for this course module from the API.
-        // Results are cached per cmid for the duration of the request (avoids N API calls on grading pages).
-        $apidocs = [];
+        // Refresh the local record from the API. When the API cannot be reached, the stored status is shown.
         if (!empty($filerecord->externalid)) {
-            if (!isset(self::$searchcache[$cmid])) {
-                try {
-                    $client = \plagiarism_uniwise\api_client::create();
-                    $results = $client->search_documents('moodle_cm_id', (string) $cmid);
-                    $indexed = [];
-                    if (is_array($results)) {
-                        $documents = $results['documents'] ?? $results;
-                        foreach ($documents as $doc) {
-                            $docid = (string) ($doc['documentId'] ?? $doc['id'] ?? '');
-                            if (!empty($docid)) {
-                                $indexed[$docid] = $doc;
-                            }
-                        }
-                    }
-                    self::$searchcache[$cmid] = $indexed;
-                } catch (\Exception $e) {
-                    self::$searchcache[$cmid] = [];
-                }
+            $search = self::search_activity_documents($cmid);
+            $document = $search['documents'][$filerecord->externalid] ?? null;
+            if ($document === null && $search['complete']) {
+                // The search worked but did not return this document, so it may have been deleted from Originality.
+                $document = self::lookup_missing_document($filerecord);
             }
-            $apidocs = self::$searchcache[$cmid];
-        }
-
-        // Look up this file's document in the search results.
-        $document = null;
-        if (!empty($filerecord->externalid) && isset($apidocs[$filerecord->externalid])) {
-            $document = $apidocs[$filerecord->externalid];
-        }
-
-        if ($document !== null) {
-            $apistatus = $document['status'] ?? '';
-            $score = null;
-            $viewerlink = null;
-
-            if (isset($document['result']['score'])) {
-                $score = (int) round($document['result']['score'] * 100);
-            }
-            if (!empty($document['result']['viewerLink'])) {
-                $viewerlink = $document['result']['viewerLink'];
-            }
-
-            // Update local record with latest data from API.
-            $update = new \stdClass();
-            $update->id = $filerecord->id;
-            $update->timemodified = time();
-
-            if ($apistatus === 'complete' || $apistatus === 'available') {
-                $update->status = 2;
-                if ($score !== null) {
-                    $update->score = $score;
-                }
-                if ($viewerlink) {
-                    $update->reporturl = $viewerlink;
-                }
-            } else if ($apistatus === 'failed') {
-                $update->status = 3;
-                $update->errorresponse = $document['detail'] ?? get_string('externalprocessingfailed', 'plagiarism_uniwise');
-            } else if ($apistatus === 'in_progress') {
-                $update->status = 1;
-            }
-            $DB->update_record('plagiarism_uniwise_files', $update);
-
-            // Show report link and details only to users with view permission.
-            if (static::can_user_view_report($cmid, $userid)) {
-                $statuskey = match ($apistatus) {
-                    'complete', 'available' => 'status_complete',
-                    'in_progress' => 'status_submitted',
-                    'failed' => 'status_error',
-                    default => 'status_pending',
-                };
-                $reporturl = new moodle_url('/plagiarism/uniwise/report.php', ['id' => $filerecord->id]);
-                $output .= html_writer::link(
-                    $reporturl,
-                    get_string('viewreport', 'plagiarism_uniwise'),
-                    ['target' => '_blank', 'class' => 'plagiarism-uniwise-report']
-                ) . html_writer::empty_tag('br');
-
-                $output .= html_writer::tag(
-                    'span',
-                    get_string('status', 'plagiarism_uniwise', get_string($statuskey, 'plagiarism_uniwise')),
-                    ['class' => 'plagiarism-uniwise-status']
-                ) . html_writer::empty_tag('br');
-
-                if ($score !== null) {
-                    $output .= html_writer::tag(
-                        'span',
-                        get_string('similarity', 'plagiarism_uniwise', $score),
-                        ['class' => 'plagiarism-uniwise-score']
-                    );
-                }
-            }
-
-            return $output;
-        }
-
-        // Fallback: display based on local status when no API data available.
-        // Only show status/score to users who can view reports.
-        if (static::can_user_view_report($cmid, $userid)) {
-            switch ((int) $filerecord->status) {
-                case 0: // Pending.
-                    $output .= html_writer::tag(
-                        'span',
-                        get_string('status_pending', 'plagiarism_uniwise'),
-                        ['class' => 'plagiarism-uniwise-pending']
-                    );
-                    break;
-                case 1: // Submitted.
-                    $output .= html_writer::tag(
-                        'span',
-                        get_string('status_submitted', 'plagiarism_uniwise'),
-                        ['class' => 'plagiarism-uniwise-submitted']
-                    );
-                    break;
-                case 2: // Complete.
-                    $score = $filerecord->score ?? 0;
-                    $output .= html_writer::tag(
-                        'span',
-                        get_string('status_complete', 'plagiarism_uniwise'),
-                        ['class' => 'plagiarism-uniwise-complete']
-                    );
-                    $output .= ' ' . html_writer::tag(
-                        'span',
-                        get_string('similarity', 'plagiarism_uniwise', $score),
-                        ['class' => 'plagiarism-uniwise-score']
-                    );
-                    break;
-                case 3: // Error.
-                    $output .= html_writer::tag(
-                        'span',
-                        get_string('status_error', 'plagiarism_uniwise'),
-                        ['class' => 'plagiarism-uniwise-error']
-                    );
-                    break;
+            if ($document !== null) {
+                plagiarism_uniwise_update_from_document($filerecord, $document);
             }
         }
 
-        return $output;
+        if (!static::can_user_view_report($cmid, $userid)) {
+            return '';
+        }
+
+        return self::render_status($filerecord);
+    }
+
+    /**
+     * Fetch all documents of a course module from the API, once per request.
+     *
+     * Grading pages call get_links() for every submission, so the documents are searched once and cached.
+     *
+     * @param int $cmid Course module ID.
+     * @return array{documents: array<string, array<string, mixed>>, complete: bool} 'documents' keyed by document ID,
+     *     and 'complete' (false if the search failed or was cut short).
+     */
+    private static function search_activity_documents(int $cmid): array {
+        if (isset(self::$searchcache[$cmid])) {
+            return self::$searchcache[$cmid];
+        }
+
+        $result = ['documents' => [], 'complete' => false];
+        try {
+            $response = \plagiarism_uniwise\api_client::create()->search_documents('moodle_cm_id', (string) $cmid);
+            foreach ($response['documents'] as $doc) {
+                $docid = (string) ($doc['documentId'] ?? $doc['id'] ?? '');
+                if ($docid !== '') {
+                    $result['documents'][$docid] = $doc;
+                }
+            }
+            $result['complete'] = empty($response['hasMore']);
+        } catch (\Exception $e) {
+            // The API is unavailable; the stored status of each record is shown instead.
+            $result = ['documents' => [], 'complete' => false];
+        }
+
+        self::$searchcache[$cmid] = $result;
+        return $result;
+    }
+
+    /**
+     * Look up a document that a successful search did not return.
+     *
+     * If the API says it does not exist, the record is marked as an error so no dead report link is shown.
+     * Only a few documents are looked up per request, so a misbehaving search cannot slow pages down.
+     *
+     * @param stdClass $filerecord The plagiarism_uniwise_files record (updated in place if the document is missing).
+     * @return array<string, mixed>|null The document, or null if it is missing or could not be fetched.
+     */
+    private static function lookup_missing_document(stdClass $filerecord): ?array {
+        $hasresult = [self::STATUS_SUBMITTED, self::STATUS_COMPLETE, self::STATUS_PRELIMINARY];
+        if (!in_array((int) $filerecord->status, $hasresult) || self::$missinglookups >= self::MAX_MISSING_LOOKUPS) {
+            return null;
+        }
+        self::$missinglookups++;
+
+        try {
+            return \plagiarism_uniwise\api_client::create()->get_submission_status($filerecord->externalid);
+        } catch (\plagiarism_uniwise\api_exception $e) {
+            if ($e->is_not_found()) {
+                plagiarism_uniwise_mark_document_missing($filerecord);
+            }
+        } catch (\Exception $e) {
+            // The API is unavailable; the stored status is shown instead.
+            return null;
+        }
+        return null;
+    }
+
+    /**
+     * Forget the API results cached for the current request.
+     *
+     * Unit tests run many requests in one process, so they clear this between tests.
+     */
+    public static function reset_request_cache(): void {
+        self::$searchcache = [];
+        self::$missinglookups = 0;
+    }
+
+    /**
+     * Render the status block shown beside a submission.
+     *
+     * @param stdClass $filerecord The plagiarism_uniwise_files record.
+     * @return string HTML.
+     */
+    private static function render_status(stdClass $filerecord): string {
+        $status = (int) $filerecord->status;
+        $statuskey = match ($status) {
+            self::STATUS_SUBMITTED => 'status_submitted',
+            // A preliminary result is shown as complete; it is only tracked separately so its score keeps being refreshed.
+            self::STATUS_COMPLETE, self::STATUS_PRELIMINARY => 'status_complete',
+            self::STATUS_ERROR => 'status_error',
+            self::STATUS_DELETE_FAILED => 'status_delete_failed',
+            default => 'status_pending',
+        };
+        $hasresult = $status === self::STATUS_COMPLETE || $status === self::STATUS_PRELIMINARY;
+
+        $lines = [];
+        // The report page fetches a fresh viewer link from the API, so link to it whenever there is a result.
+        if ($hasresult && !empty($filerecord->externalid)) {
+            $lines[] = html_writer::link(
+                new moodle_url('/plagiarism/uniwise/report.php', ['id' => $filerecord->id]),
+                get_string('viewreport', 'plagiarism_uniwise'),
+                ['target' => '_blank', 'class' => 'plagiarism-uniwise-report']
+            );
+        }
+        $lines[] = html_writer::span(
+            get_string('status', 'plagiarism_uniwise', get_string($statuskey, 'plagiarism_uniwise')),
+            'plagiarism-uniwise-status plagiarism-uniwise-' . str_replace('status_', '', $statuskey)
+        );
+        if ($hasresult && $filerecord->score !== null) {
+            $lines[] = html_writer::span(
+                get_string('similarity', 'plagiarism_uniwise', (int) $filerecord->score),
+                'plagiarism-uniwise-score'
+            );
+        }
+
+        // A block element keeps the status off the line of the text it is shown next to.
+        return html_writer::div(implode(html_writer::empty_tag('br'), $lines), 'plagiarism-uniwise');
     }
 
     /**
@@ -225,9 +247,9 @@ class plagiarism_plugin_uniwise extends plagiarism_plugin {
      *
      * Not named save_form_elements() as Moodle emits a deprecation notice when that is overridden.
      *
-     * @param object $data Data from an mform submission.
+     * @param stdClass $data Data from an mform submission.
      */
-    public function save_activity_settings($data) {
+    public function save_activity_settings(stdClass $data): void {
         global $DB;
         if (!isset($data->coursemodule)) {
             return;
@@ -256,12 +278,13 @@ class plagiarism_plugin_uniwise extends plagiarism_plugin {
     }
 
     /**
-     * hook to add plagiarism specific settings to a module settings page
-     * @param object $mform  - Moodle form
-     * @param object $context - current context
-     * @param string $modulename - name of the module
+     * Add the plugin's settings to an activity settings form.
+     *
+     * @param MoodleQuickForm $mform The activity settings form.
+     * @param context $context The current context.
+     * @param string $modulename Name of the module, e.g. 'assign' or 'mod_assign'.
      */
-    public function get_form_elements_module($mform, $context, $modulename = '') {
+    public function get_form_elements_module(MoodleQuickForm $mform, context $context, string $modulename = ''): void {
         global $DB;
 
         $plagiarismsettings = (array) get_config('plagiarism_uniwise');
@@ -355,7 +378,8 @@ class plagiarism_plugin_uniwise extends plagiarism_plugin {
             $output .= $OUTPUT->box_start('generalbox boxaligncenter', 'intro');
             $formatoptions = new stdClass();
             $formatoptions->noclean = true;
-            $output .= format_text($plagiarismsettings['originality_student_disclosure'], FORMAT_MOODLE, $formatoptions);
+            // FORMAT_MOODLE is defined as a string, but format_text() is documented to take an int.
+            $output .= format_text($plagiarismsettings['originality_student_disclosure'], (int) FORMAT_MOODLE, $formatoptions);
             $output .= $OUTPUT->box_end();
         }
         return $output;
@@ -411,7 +435,7 @@ class plagiarism_plugin_uniwise extends plagiarism_plugin {
      * Check if a module type is supported and enabled in global settings.
      *
      * @param string $modulename Module name (e.g. 'assign', 'mod_assign').
-     * @param array|null $settings Global plugin settings (loaded if null).
+     * @param mixed[]|null $settings Global plugin settings (loaded if null).
      * @return bool
      */
     public static function is_module_supported(string $modulename, ?array $settings = null): bool {
@@ -435,7 +459,7 @@ class plagiarism_plugin_uniwise extends plagiarism_plugin {
      *
      * Most activities pass 'cmid', but the essay question renderer only passes 'context' (a context ID).
      *
-     * @param array $linkarray The link array.
+     * @param mixed[] $linkarray The link array.
      * @return int Course module ID, or 0 if it cannot be determined.
      */
     public static function get_cmid_from_linkarray(array $linkarray): int {
@@ -446,10 +470,10 @@ class plagiarism_plugin_uniwise extends plagiarism_plugin {
             return 0;
         }
 
-        $context = $linkarray['context'] instanceof \context
+        $context = $linkarray['context'] instanceof \core\context
             ? $linkarray['context']
-            : \context::instance_by_id((int) $linkarray['context'], IGNORE_MISSING);
-        if (!$context || $context->contextlevel != CONTEXT_MODULE) {
+            : \core\context::instance_by_id((int) $linkarray['context'], IGNORE_MISSING);
+        if (!$context instanceof \core\context || $context->contextlevel != CONTEXT_MODULE) {
             return 0;
         }
         return (int) $context->instanceid;
@@ -468,6 +492,79 @@ class plagiarism_plugin_uniwise extends plagiarism_plugin {
                  WHERE cm.id = :cmid";
         return $DB->get_field_sql($sql, ['cmid' => $cmid]) ?: '';
     }
+}
+
+/**
+ * Update a plagiarism_uniwise_files record from a document returned by the Originality API.
+ *
+ * The record is saved only when its status, score or error changed, so grading pages do not write a row per
+ * submission on every view. The viewer link changes on every API call and is only stored when none is stored yet.
+ *
+ * @param stdClass $record The record to update (changed in place).
+ * @param mixed[] $document The document from the API.
+ */
+function plagiarism_uniwise_update_from_document(stdClass $record, array $document): void {
+    global $DB;
+
+    $changes = [];
+    switch ($document['status'] ?? '') {
+        case 'complete':
+            $changes['status'] = plagiarism_plugin_uniwise::STATUS_COMPLETE;
+            break;
+        case 'available':
+            $changes['status'] = plagiarism_plugin_uniwise::STATUS_PRELIMINARY;
+            break;
+        case 'failed':
+            $changes['status'] = plagiarism_plugin_uniwise::STATUS_ERROR;
+            $changes['errorresponse'] = $document['detail'] ?? get_string('externalprocessingfailed', 'plagiarism_uniwise');
+            break;
+        case 'in_progress':
+            $changes['status'] = plagiarism_plugin_uniwise::STATUS_SUBMITTED;
+            break;
+    }
+
+    $resultstatuses = [plagiarism_plugin_uniwise::STATUS_COMPLETE, plagiarism_plugin_uniwise::STATUS_PRELIMINARY];
+    $hasresult = in_array($changes['status'] ?? null, $resultstatuses, true);
+    if ($hasresult) {
+        $changes['errorresponse'] = null;
+        if (isset($document['result']['score'])) {
+            $changes['score'] = (int) round($document['result']['score'] * 100);
+        }
+    }
+
+    $changed = false;
+    foreach ($changes as $field => $value) {
+        if ($record->$field === null ? $value !== null : (string) $record->$field !== (string) $value) {
+            $record->$field = $value;
+            $changed = true;
+        }
+    }
+    if ($hasresult && empty($record->reporturl) && !empty($document['result']['viewerLink'])) {
+        $record->reporturl = $document['result']['viewerLink'];
+        $changed = true;
+    }
+
+    if ($changed) {
+        $record->timemodified = time();
+        $DB->update_record('plagiarism_uniwise_files', $record);
+    }
+}
+
+/**
+ * Mark a record whose document no longer exists in Originality, for example because it was deleted there.
+ *
+ * It is shown as an error and listed on the failed tasks page, where it can be submitted again.
+ *
+ * @param stdClass $record The plagiarism_uniwise_files record (changed in place).
+ */
+function plagiarism_uniwise_mark_document_missing(stdClass $record): void {
+    global $DB;
+
+    $record->status = plagiarism_plugin_uniwise::STATUS_ERROR;
+    $record->errorresponse = get_string('documentmissing', 'plagiarism_uniwise');
+    $record->reporturl = null;
+    $record->timemodified = time();
+    $DB->update_record('plagiarism_uniwise_files', $record);
 }
 
 /**
@@ -591,7 +688,7 @@ function plagiarism_uniwise_queue_delete(\stdClass $record): void {
  * @param moodleform_mod $formwrapper The form wrapper.
  * @param MoodleQuickForm $mform The form.
  */
-function plagiarism_uniwise_coursemodule_standard_elements($formwrapper, $mform) {
+function plagiarism_uniwise_coursemodule_standard_elements(moodleform_mod $formwrapper, MoodleQuickForm $mform): void {
     $plugin = new plagiarism_plugin_uniwise();
     $context = $formwrapper->get_context();
     $plugin->get_form_elements_module($mform, $context, $formwrapper->get_current()->modulename ?? '');
@@ -605,7 +702,7 @@ function plagiarism_uniwise_coursemodule_standard_elements($formwrapper, $mform)
  * @param stdClass $course The course object.
  * @return stdClass The (possibly modified) data.
  */
-function plagiarism_uniwise_coursemodule_edit_post_actions($data, $course) {
+function plagiarism_uniwise_coursemodule_edit_post_actions(stdClass $data, stdClass $course): stdClass {
     $plugin = new plagiarism_plugin_uniwise();
     $plugin->save_activity_settings($data);
     return $data;

@@ -3,8 +3,8 @@ name: Moodle Plugin CI
 on:
   push:
     branches: [main, master]
+  # Every pull request, including ones stacked on another feature branch.
   pull_request:
-    branches: [main, master]
 
 jobs:
   test:
@@ -12,7 +12,7 @@ jobs:
 
     services:
       postgres:
-        image: postgres:14
+        image: postgres:17
         env:
           POSTGRES_USER: 'postgres'
           POSTGRES_HOST_AUTH_METHOD: 'trust'
@@ -25,7 +25,7 @@ jobs:
           --health-retries 3
 
       mariadb:
-        image: mariadb:10.11
+        image: mariadb:11.4
         env:
           MYSQL_USER: 'root'
           MYSQL_ALLOW_EMPTY_PASSWORD: 'true'
@@ -34,7 +34,7 @@ jobs:
         ports:
           - 3306:3306
         options: >-
-          --health-cmd="mysqladmin ping"
+          --health-cmd="mariadb-admin ping"
           --health-interval 10s
           --health-timeout 5s
           --health-retries 3
@@ -125,3 +125,22 @@ jobs:
       - name: PHPUnit tests
         if: ${{ !cancelled() }}
         run: moodle-plugin-ci phpunit
+
+      - name: Install development tools
+        if: ${{ !cancelled() }}
+        working-directory: plugin
+        run: composer install --no-interaction --no-progress
+
+      - name: PHP CodeSniffer (plugin ruleset)
+        if: ${{ !cancelled() }}
+        working-directory: plugin
+        run: vendor/bin/phpcs
+
+      - name: PHPStan
+        if: ${{ !cancelled() }}
+        working-directory: plugin
+        env:
+          MOODLE_DIR: ${{ github.workspace }}/moodle
+        run: |
+          php .phpstan/generate-moodle-aliases.php "$MOODLE_DIR"
+          vendor/bin/phpstan analyse --memory-limit=2G --no-progress
