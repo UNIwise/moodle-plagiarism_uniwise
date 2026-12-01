@@ -136,7 +136,7 @@ jobs:
         working-directory: plugin
         run: vendor/bin/phpcs
 
-      - name: PHPStan (level 8)
+      - name: PHPStan
         if: ${{ !cancelled() }}
         working-directory: plugin
         env:
