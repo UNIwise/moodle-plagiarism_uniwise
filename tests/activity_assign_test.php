@@ -409,6 +409,52 @@ final class activity_assign_test extends \advanced_testcase {
     }
 
     /**
+     * A file submission: the draft upload is not sent, the submitted file gets a check and then the indexed final.
+     *
+     * @covers \plagiarism_uniwise\local\activity\assign
+     */
+    public function test_file_submission_check_then_final(): void {
+        global $USER;
+        $now = time();
+        $due = $now + DAYSECS;
+        $assign = $this->create_assign([
+            'duedate' => $due, 'assignsubmission_onlinetext_enabled' => 0, 'assignsubmission_file_enabled' => 1,
+            'assignsubmission_file_maxfiles' => 1, 'assignsubmission_file_maxsizebytes' => 1024 * 1024,
+        ]);
+
+        $this->setUser($this->student);
+        $draftid = file_get_unused_draft_itemid();
+        $usercontext = \context_user::instance((int) $USER->id);
+        $this->assertNotFalse($usercontext);
+        $file = get_file_storage()->create_file_from_string([
+            'contextid' => $usercontext->id, 'component' => 'user', 'filearea' => 'draft',
+            'itemid' => $draftid, 'filepath' => '/', 'filename' => 'essay.txt',
+        ], 'My essay as a file');
+        $notices = [];
+        $this->assertTrue($assign->save_submission((object) ['files_filemanager' => $draftid], $notices));
+        scheduler::refresh_deferred();
+        $this->assertEquals([], $this->records($assign));
+
+        $this->submit($assign);
+        $records = $this->records($assign);
+        $this->assertCount(1, $records);
+        $this->assertEquals('file', $records[0]->submissiontype);
+        $this->assertEquals($file->get_contenthash(), $records[0]->identifier);
+        $this->assertEquals('essay.txt', $records[0]->filename);
+
+        $item = $this->item($assign);
+        $this->assertNotFalse($item);
+        scheduler::process_due((int) $item->timecheck);
+        $this->assertEquals(0, $this->records($assign)[0]->isfinal);
+
+        scheduler::process_due($due + scheduler::WAIT);
+        $records = $this->records($assign);
+        $this->assertCount(1, $records);
+        $this->assertEquals(1, $records[0]->isfinal);
+        $this->assertEquals(plagiarism_plugin_uniwise::STATUS_PENDING, $records[0]->status);
+    }
+
+    /**
      * The rules class reads the submitted text as the online text plugin shows it.
      *
      * @covers \plagiarism_uniwise\local\activity\assign
