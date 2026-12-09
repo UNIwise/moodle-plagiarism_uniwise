@@ -52,6 +52,9 @@ class plagiarism_plugin_uniwise extends plagiarism_plugin {
      */
     public const STATUS_PRELIMINARY = 5;
 
+    /** @var int Waiting for its check or final to be due; not uploaded yet. */
+    public const STATUS_SCHEDULED = 6;
+
     /** @var int Maximum number of documents missing from a search that are looked up one by one per request. */
     private const MAX_MISSING_LOOKUPS = 5;
 
@@ -208,6 +211,12 @@ class plagiarism_plugin_uniwise extends plagiarism_plugin {
      */
     private static function render_status(stdClass $filerecord): string {
         $status = (int) $filerecord->status;
+        if ($status === self::STATUS_SCHEDULED) {
+            return html_writer::div(
+                html_writer::span(self::scheduled_text($filerecord), 'plagiarism-uniwise-status plagiarism-uniwise-scheduled'),
+                'plagiarism-uniwise'
+            );
+        }
         $statuskey = match ($status) {
             self::STATUS_SUBMITTED => 'status_submitted',
             // A preliminary result is shown as complete; it is only tracked separately so its score keeps being refreshed.
@@ -240,6 +249,21 @@ class plagiarism_plugin_uniwise extends plagiarism_plugin {
 
         // A block element keeps the status off the line of the text it is shown next to.
         return html_writer::div(implode(html_writer::empty_tag('br'), $lines), 'plagiarism-uniwise');
+    }
+
+    /**
+     * Describe when a scheduled record will be sent.
+     *
+     * @param stdClass $filerecord The plagiarism_uniwise_files record.
+     * @return string
+     */
+    private static function scheduled_text(stdClass $filerecord): string {
+        $due = empty($filerecord->itemid) ? 0 : \plagiarism_uniwise\local\scheduler::next_due((int) $filerecord->itemid);
+        if ($due === 0) {
+            return get_string('status', 'plagiarism_uniwise', get_string('status_pending', 'plagiarism_uniwise'));
+        }
+        $time = userdate($due, get_string('strftimedatetimeshort', 'langconfig'));
+        return get_string('status_scheduled', 'plagiarism_uniwise', $time);
     }
 
     /**
@@ -598,6 +622,8 @@ function plagiarism_uniwise_submit_file(\stored_file $file, int $cmid, int $user
     $record->identifier = $identifier;
     $record->filename = $file->get_filename();
     $record->submissiontype = 'file';
+    // Sent straight away, with the activity's index setting.
+    $record->isfinal = 1;
     $record->status = 0; // Pending.
     $record->timemodified = $now;
 
@@ -646,6 +672,8 @@ function plagiarism_uniwise_submit_text(string $content, int $cmid, int $userid)
     $record->identifier = $identifier;
     $record->filename = 'onlinetext';
     $record->submissiontype = 'onlinetext';
+    // Sent straight away, with the activity's index setting.
+    $record->isfinal = 1;
     $record->status = 0;
     $record->timemodified = $now;
 
@@ -669,14 +697,36 @@ function plagiarism_uniwise_submit_text(string $content, int $cmid, int $userid)
 /**
  * Queue deletion of a document from the external service; the local record is removed once it succeeds.
  *
- * @param \stdClass $record The plagiarism_uniwise_files record (needs id and externalid).
+ * @param \stdClass $record The plagiarism_uniwise_files record (needs id and externalid; oldexternalid if set).
  */
 function plagiarism_uniwise_queue_delete(\stdClass $record): void {
+    // A check document replaced by the final may still exist until its own deletion succeeded.
+    if (!empty($record->oldexternalid)) {
+        plagiarism_uniwise_queue_external_delete((string) $record->oldexternalid);
+    }
+
     $task = new \plagiarism_uniwise\task\delete_from_originality();
     $task->set_custom_data([
         'external_id' => $record->externalid ?? '',
         'record_id' => $record->id,
         'attempt' => 1,
+    ]);
+    \core\task\manager::queue_adhoc_task($task);
+}
+
+/**
+ * Queue deletion of a check document that was replaced by the final. The local record is kept.
+ *
+ * @param string $externalid The document ID.
+ * @param int $recordid The record whose oldexternalid holds the ID, or 0.
+ */
+function plagiarism_uniwise_queue_external_delete(string $externalid, int $recordid = 0): void {
+    $task = new \plagiarism_uniwise\task\delete_from_originality();
+    $task->set_custom_data([
+        'external_id' => $externalid,
+        'record_id' => $recordid,
+        'attempt' => 1,
+        'superseded' => true,
     ]);
     \core\task\manager::queue_adhoc_task($task);
 }

@@ -35,6 +35,9 @@ class submit_to_originality extends \core\task\adhoc_task {
     /** @var int Maximum number of retry attempts. */
     private const MAX_ATTEMPTS = 5;
 
+    /** @var int Seconds to wait when another process holds the record. */
+    private const BUSY_DELAY = 60;
+
     /**
      * Execute the task.
      */
@@ -47,27 +50,48 @@ class submit_to_originality extends \core\task\adhoc_task {
         $recordid = (int) $data->record_id;
         $attempt = (int) ($data->attempt ?? 1);
 
+        // The scheduler changes a record (for example turns a check into the final) only under this lock,
+        // so it is held from reading the record until the result is saved.
+        $lock = \plagiarism_uniwise\local\scheduler::get_lock('file_' . $recordid, 0);
+        if (!$lock) {
+            $this->requeue($recordid, $attempt, self::BUSY_DELAY);
+            mtrace("Originality submit task: record {$recordid} is busy, trying again in " . self::BUSY_DELAY . "s.");
+            return;
+        }
+
+        try {
+            $this->submit($recordid, $attempt);
+        } finally {
+            $lock->release();
+        }
+    }
+
+    /**
+     * Upload a record. The caller holds the record lock.
+     *
+     * @param int $recordid The plagiarism_uniwise_files ID.
+     * @param int $attempt Current attempt number.
+     */
+    private function submit(int $recordid, int $attempt): void {
+        global $DB;
+
         $record = $DB->get_record('plagiarism_uniwise_files', ['id' => $recordid]);
         if (!$record) {
             mtrace("Originality submit task: record {$recordid} not found, skipping.");
             return;
         }
 
-        // Already successfully submitted or completed — nothing to do.
-        $submitted = [
-            \plagiarism_plugin_uniwise::STATUS_SUBMITTED,
-            \plagiarism_plugin_uniwise::STATUS_COMPLETE,
-            \plagiarism_plugin_uniwise::STATUS_PRELIMINARY,
-        ];
-        if (in_array((int) $record->status, $submitted, true)) {
-            mtrace("Originality submit task: record {$recordid} already submitted/complete, skipping.");
+        // Only pending records are uploaded: anything else was already submitted, is scheduled for later,
+        // or is being deleted.
+        if ((int) $record->status !== \plagiarism_plugin_uniwise::STATUS_PENDING) {
+            mtrace("Originality submit task: record {$recordid} already submitted/complete or not pending, skipping.");
             return;
         }
 
         try {
             $client = \plagiarism_uniwise\api_client::create();
 
-            $index = $this->should_index((int) $record->cm);
+            $index = self::index_for($record);
 
             if ($record->submissiontype === 'onlinetext') {
                 $response = $this->submit_onlinetext($client, $record, $index);
@@ -75,40 +99,71 @@ class submit_to_originality extends \core\task\adhoc_task {
                 $response = $this->submit_file_record($DB, $client, $record, $index);
             }
 
-            $record->externalid = (string) ($response['documentId'] ?? '');
-            $record->status = 1; // Submitted.
-            $record->attempts = $attempt;
-            $record->errorresponse = null;
-            $record->timemodified = time();
-            $DB->update_record('plagiarism_uniwise_files', $record);
+            $update = (object) [
+                'id' => $record->id,
+                'externalid' => (string) ($response['documentId'] ?? ''),
+                'status' => \plagiarism_plugin_uniwise::STATUS_SUBMITTED,
+                'attempts' => $attempt,
+                'errorresponse' => null,
+                'timemodified' => time(),
+            ];
+            $DB->update_record('plagiarism_uniwise_files', $update);
+
+            // The check document this final replaces was never indexed, so deleting it later is safe.
+            if (!empty($record->oldexternalid)) {
+                plagiarism_uniwise_queue_external_delete((string) $record->oldexternalid, $recordid);
+            }
 
             mtrace("Originality submit task: record {$recordid} submitted successfully on attempt {$attempt}.");
         } catch (\Exception $e) {
-            $record->attempts = $attempt;
-            $record->errorresponse = $e->getMessage();
-            $record->timemodified = time();
+            $update = (object) [
+                'id' => $record->id,
+                'attempts' => $attempt,
+                'errorresponse' => $e->getMessage(),
+                'timemodified' => time(),
+            ];
 
             if ($attempt >= self::MAX_ATTEMPTS) {
-                $record->status = 3; // Final error.
-                $DB->update_record('plagiarism_uniwise_files', $record);
+                $update->status = \plagiarism_plugin_uniwise::STATUS_ERROR;
+                $DB->update_record('plagiarism_uniwise_files', $update);
                 mtrace("Originality submit task: record {$recordid} failed after {$attempt} attempts: " . $e->getMessage());
             } else {
-                $record->status = 0; // Still pending, will retry.
-                $DB->update_record('plagiarism_uniwise_files', $record);
-
-                // Schedule retry with exponential backoff: 30s, 120s, 480s, 1920s.
+                // Still pending, will retry with exponential backoff: 30s, 120s, 480s, 1920s.
+                $DB->update_record('plagiarism_uniwise_files', $update);
                 $delay = 30 * pow(4, $attempt - 1);
-                $task = new self();
-                $task->set_custom_data([
-                    'record_id' => $recordid,
-                    'attempt' => $attempt + 1,
-                ]);
-                $task->set_next_run_time(time() + $delay);
-                \core\task\manager::queue_adhoc_task($task);
-
+                $this->requeue($recordid, $attempt + 1, $delay);
                 mtrace("Originality submit task: record {$recordid} failed on attempt {$attempt}, retrying in {$delay}s.");
             }
         }
+    }
+
+    /**
+     * Queue this task again for a record.
+     *
+     * @param int $recordid The plagiarism_uniwise_files ID.
+     * @param int $attempt The attempt number of the next run.
+     * @param int $delay Seconds to wait.
+     */
+    private function requeue(int $recordid, int $attempt, int $delay): void {
+        $task = new self();
+        $task->set_custom_data([
+            'record_id' => $recordid,
+            'attempt' => $attempt,
+        ]);
+        $task->set_next_run_time(time() + $delay);
+        \core\task\manager::queue_adhoc_task($task);
+    }
+
+    /**
+     * Whether a record is uploaded with indexing on.
+     *
+     * Checks are never indexed, so nothing can match them later. The final follows the activity setting.
+     *
+     * @param \stdClass $record The plagiarism_uniwise_files record.
+     * @return bool
+     */
+    public static function index_for(\stdClass $record): bool {
+        return !empty($record->isfinal) && self::should_index((int) $record->cm);
     }
 
     /**
@@ -120,7 +175,7 @@ class submit_to_originality extends \core\task\adhoc_task {
      * @param int $cmid The course module ID.
      * @return bool
      */
-    private function should_index(int $cmid): bool {
+    private static function should_index(int $cmid): bool {
         global $DB;
 
         $modsettings = $DB->get_record('plagiarism_uniwise_settings', ['cm' => $cmid]);
