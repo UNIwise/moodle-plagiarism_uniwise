@@ -91,6 +91,30 @@ $observers = [
         'callback'  => '\plagiarism_uniwise\observer::dates_changed',
     ],
     [
+        'eventname' => '\mod_quiz\event\user_override_created',
+        'callback'  => '\plagiarism_uniwise\observer::dates_changed',
+    ],
+    [
+        'eventname' => '\mod_quiz\event\user_override_updated',
+        'callback'  => '\plagiarism_uniwise\observer::dates_changed',
+    ],
+    [
+        'eventname' => '\mod_quiz\event\user_override_deleted',
+        'callback'  => '\plagiarism_uniwise\observer::dates_changed',
+    ],
+    [
+        'eventname' => '\mod_quiz\event\group_override_created',
+        'callback'  => '\plagiarism_uniwise\observer::dates_changed',
+    ],
+    [
+        'eventname' => '\mod_quiz\event\group_override_updated',
+        'callback'  => '\plagiarism_uniwise\observer::dates_changed',
+    ],
+    [
+        'eventname' => '\mod_quiz\event\group_override_deleted',
+        'callback'  => '\plagiarism_uniwise\observer::dates_changed',
+    ],
+    [
         'eventname' => '\mod_workshop\event\phase_switched',
         'callback'  => '\plagiarism_uniwise\observer::workshop_phase_switched',
     ],

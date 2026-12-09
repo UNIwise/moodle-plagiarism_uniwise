@@ -241,6 +241,12 @@ class observer {
             return;
         }
         $userid = (int) $attempt->userid;
+
+        $cm = get_coursemodule_from_id('quiz', $cmid);
+        if ($cm && self::schedule($cm, $userid, $event)) {
+            return;
+        }
+
         $context = \context_module::instance($cmid);
 
         $quba = \question_engine::load_questions_usage_by_activity($attempt->uniqueid);
