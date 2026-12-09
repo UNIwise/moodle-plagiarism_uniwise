@@ -147,6 +147,8 @@ final class activity_assign_test extends \advanced_testcase {
 
     /**
      * A draft that is never submitted is not sent (submit button required).
+     *
+     * @covers \plagiarism_uniwise\local\activity\assign
      */
     public function test_draft_is_never_sent(): void {
         $now = time();
@@ -165,6 +167,8 @@ final class activity_assign_test extends \advanced_testcase {
 
     /**
      * Submitting gives a check 2 hours later and an indexed final 2 hours after the due date.
+     *
+     * @covers \plagiarism_uniwise\local\activity\assign
      */
     public function test_submit_gives_check_then_final_after_due_date(): void {
         global $DB;
@@ -200,6 +204,8 @@ final class activity_assign_test extends \advanced_testcase {
 
     /**
      * The cut-off date ends the period when it is set.
+     *
+     * @covers \plagiarism_uniwise\local\activity\assign
      */
     public function test_cutoff_date_ends_the_period(): void {
         $now = time();
@@ -214,6 +220,8 @@ final class activity_assign_test extends \advanced_testcase {
 
     /**
      * An extension moves the student's final, also when it is granted after the submission was scheduled.
+     *
+     * @covers \plagiarism_uniwise\local\activity\assign
      */
     public function test_extension_moves_the_final(): void {
         $now = time();
@@ -238,6 +246,8 @@ final class activity_assign_test extends \advanced_testcase {
 
     /**
      * A user override with a later due date moves that student's final.
+     *
+     * @covers \plagiarism_uniwise\local\activity\assign
      */
     public function test_user_override_moves_the_final(): void {
         global $DB;
@@ -256,6 +266,8 @@ final class activity_assign_test extends \advanced_testcase {
 
     /**
      * Without dates the final goes 2 hours after the submission, and no separate check is sent.
+     *
+     * @covers \plagiarism_uniwise\local\activity\assign
      */
     public function test_no_dates_final_two_hours_after_submission(): void {
         $assign = $this->create_assign([]);
@@ -277,6 +289,8 @@ final class activity_assign_test extends \advanced_testcase {
 
     /**
      * Without the submit button every save counts; saves inside the 2 hours fold into one final.
+     *
+     * @covers \plagiarism_uniwise\local\activity\assign
      */
     public function test_saves_without_submit_button_fold_into_final(): void {
         $assign = $this->create_assign(['submissiondrafts' => 0]);
@@ -299,6 +313,8 @@ final class activity_assign_test extends \advanced_testcase {
 
     /**
      * A first submission after the period ended (late submissions) becomes the final, 2 hours later.
+     *
+     * @covers \plagiarism_uniwise\local\activity\assign
      */
     public function test_late_first_submission_becomes_final(): void {
         $now = time();
@@ -313,6 +329,8 @@ final class activity_assign_test extends \advanced_testcase {
 
     /**
      * A resubmission after the final (the teacher reverted it to draft) is a check and is never indexed.
+     *
+     * @covers \plagiarism_uniwise\local\activity\assign
      */
     public function test_resubmission_after_final_is_a_check(): void {
         global $DB;
@@ -343,6 +361,8 @@ final class activity_assign_test extends \advanced_testcase {
 
     /**
      * A changed due date is picked up for students waiting for their final.
+     *
+     * @covers \plagiarism_uniwise\local\activity\assign
      */
     public function test_due_date_change_recomputes_final(): void {
         global $DB;
@@ -362,6 +382,8 @@ final class activity_assign_test extends \advanced_testcase {
 
     /**
      * "On student marking" is unchanged: nothing is scheduled, and grading sends the submission straight away.
+     *
+     * @covers \plagiarism_uniwise\local\activity\assign
      */
     public function test_on_marking_is_unchanged(): void {
         global $DB;
@@ -388,6 +410,8 @@ final class activity_assign_test extends \advanced_testcase {
 
     /**
      * The rules class reads the submitted text as the online text plugin shows it.
+     *
+     * @covers \plagiarism_uniwise\local\activity\assign
      */
     public function test_content_matches_plagiarism_links_identifier(): void {
         $assign = $this->create_assign([]);
