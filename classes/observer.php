@@ -70,6 +70,10 @@ class observer {
         $eventdata = $event->get_data();
         $userid = self::get_author_id($cm->modname, (int) $event->objectid, (int) $eventdata['userid']);
 
+        if (self::schedule($cm, $userid, $event)) {
+            return;
+        }
+
         // Get the files and content from the event.
         $other = $eventdata['other'] ?? [];
 
@@ -130,6 +134,11 @@ class observer {
 
         $eventdata = $event->get_data();
         $userid = $eventdata['userid'];
+
+        if (self::schedule($cm, (int) $userid, $event)) {
+            return;
+        }
+
         $other = $eventdata['other'] ?? [];
 
         // Handle online text content if present.
@@ -189,6 +198,7 @@ class observer {
         foreach ($records as $record) {
             plagiarism_uniwise_queue_delete($record);
         }
+        \plagiarism_uniwise\local\scheduler::delete_items((int) $cmid, (int) $userid);
     }
 
     /**
@@ -263,10 +273,11 @@ class observer {
         $cmid = (int) $event->objectid;
         $DB->delete_records('plagiarism_uniwise_settings', ['cm' => $cmid]);
 
-        $records = $DB->get_records('plagiarism_uniwise_files', ['cm' => $cmid], '', 'id, externalid');
+        $records = $DB->get_records('plagiarism_uniwise_files', ['cm' => $cmid], '', 'id, externalid, oldexternalid');
         foreach ($records as $record) {
             plagiarism_uniwise_queue_delete($record);
         }
+        \plagiarism_uniwise\local\scheduler::delete_items($cmid);
     }
 
     /**
@@ -286,7 +297,7 @@ class observer {
 
         // Failed deletions are left for the admin to retry from the failed tasks page.
         $records = $DB->get_records_sql(
-            "SELECT f.id, f.externalid
+            "SELECT f.id, f.externalid, f.oldexternalid
                FROM {plagiarism_uniwise_files} f
           LEFT JOIN {course_modules} cm ON cm.id = f.cm
               WHERE cm.id IS NULL AND f.status <> :deletefailed",
@@ -295,6 +306,26 @@ class observer {
         foreach ($records as $record) {
             plagiarism_uniwise_queue_delete($record);
         }
+        $DB->delete_records_select('plagiarism_uniwise_items', 'cm NOT IN (SELECT id FROM {course_modules})');
+    }
+
+    /**
+     * Schedule the item an event belongs to, if its activity type follows the check and final rules.
+     *
+     * The content is read when the upload goes out, so the event only marks the item as changed.
+     *
+     * @param \stdClass $cm The course module.
+     * @param int $userid The author.
+     * @param \core\event\base $event The event.
+     * @return bool False if the activity type is still sent straight away.
+     */
+    private static function schedule(\stdClass $cm, int $userid, \core\event\base $event): bool {
+        $activity = \plagiarism_uniwise\local\activity\base::for_cm($cm);
+        if ($activity === null) {
+            return false;
+        }
+        \plagiarism_uniwise\local\scheduler::item_changed($cm, $userid, $activity->objectid_for_event($event));
+        return true;
     }
 
     /**

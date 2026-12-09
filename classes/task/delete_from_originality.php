@@ -46,6 +46,13 @@ class delete_from_originality extends \core\task\adhoc_task {
         $externalid = $data->external_id ?? '';
         $recordid = (int) ($data->record_id ?? 0);
         $attempt = (int) ($data->attempt ?? 1);
+        // A superseded check document: the local record belongs to the final and is kept.
+        $superseded = !empty($data->superseded);
+
+        if ($superseded) {
+            $this->delete_superseded((string) $externalid, $recordid, $attempt);
+            return;
+        }
 
         if (empty($externalid)) {
             // No external ID — just delete the local record.
@@ -95,5 +102,70 @@ class delete_from_originality extends \core\task\adhoc_task {
                     . "retrying in {$delay}s: " . $e->getMessage());
             }
         }
+    }
+
+    /**
+     * Delete a check document that was replaced by the final, keeping the local record.
+     *
+     * The document was never indexed, so a slow or failed delete does not affect any report.
+     *
+     * @param string $externalid The document ID.
+     * @param int $recordid The record that referenced it, or 0.
+     * @param int $attempt Current attempt number.
+     */
+    private function delete_superseded(string $externalid, int $recordid, int $attempt): void {
+        global $DB;
+
+        if ($externalid === '') {
+            return;
+        }
+        try {
+            \plagiarism_uniwise\api_client::create()->delete_document($externalid);
+        } catch (\plagiarism_uniwise\api_exception $e) {
+            if (!$e->is_not_found()) {
+                $this->retry_superseded($externalid, $recordid, $attempt, $e);
+                return;
+            }
+        } catch (\Exception $e) {
+            $this->retry_superseded($externalid, $recordid, $attempt, $e);
+            return;
+        }
+
+        if ($recordid > 0) {
+            $DB->set_field_select(
+                'plagiarism_uniwise_files',
+                'oldexternalid',
+                null,
+                'id = :id AND oldexternalid = :externalid',
+                ['id' => $recordid, 'externalid' => $externalid]
+            );
+        }
+        mtrace("Originality delete task: superseded check document {$externalid} deleted.");
+    }
+
+    /**
+     * Retry deleting a superseded check document with backoff, or give up after the maximum number of attempts.
+     *
+     * @param string $externalid The document ID.
+     * @param int $recordid The record that referenced it, or 0.
+     * @param int $attempt Current attempt number.
+     * @param \Exception $e The error.
+     */
+    private function retry_superseded(string $externalid, int $recordid, int $attempt, \Exception $e): void {
+        if ($attempt >= self::MAX_ATTEMPTS) {
+            // The record keeps the ID in oldexternalid, so the document can still be found and removed.
+            mtrace("Originality delete task: superseded check document {$externalid} could not be deleted: " . $e->getMessage());
+            return;
+        }
+        $delay = 30 * pow(4, $attempt - 1);
+        $task = new self();
+        $task->set_custom_data([
+            'external_id' => $externalid,
+            'record_id' => $recordid,
+            'attempt' => $attempt + 1,
+            'superseded' => true,
+        ]);
+        $task->set_next_run_time(time() + $delay);
+        \core\task\manager::queue_adhoc_task($task);
     }
 }

@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<XMLDB PATH="plagiarism/uniwise/db" VERSION="20261009"
+<XMLDB PATH="plagiarism/uniwise/db" VERSION="20261209"
     COMMENT="XMLDB file for Moodle plagiarism/uniwise"
     xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
     xsi:noNamespaceSchemaLocation="../../../lib/xmldb/xmldb.xsd"
@@ -36,6 +36,9 @@
             <FIELD NAME="errorresponse" TYPE="text" NOTNULL="false" SEQUENCE="false" COMMENT="Error message from external service" />
             <FIELD NAME="timecreated" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false" />
             <FIELD NAME="timemodified" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false" />
+            <FIELD NAME="itemid" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false" COMMENT="plagiarism_uniwise_items.id, or 0 for records sent straight away" />
+            <FIELD NAME="isfinal" TYPE="int" LENGTH="1" NOTNULL="true" DEFAULT="0" SEQUENCE="false" COMMENT="1 = uploaded with the activity's index setting, 0 = check (never indexed)" />
+            <FIELD NAME="oldexternalid" TYPE="char" LENGTH="255" NOTNULL="false" SEQUENCE="false" COMMENT="Check document replaced by the final, kept until its deletion succeeds" />
         </FIELDS>
         <KEYS>
             <KEY NAME="primary" TYPE="primary" FIELDS="id" />
@@ -46,6 +49,31 @@
             <INDEX NAME="cm_userid" UNIQUE="false" FIELDS="cm, userid" />
             <INDEX NAME="status" UNIQUE="false" FIELDS="status" />
             <INDEX NAME="externalid" UNIQUE="false" FIELDS="externalid" />
+            <INDEX NAME="itemid" UNIQUE="false" FIELDS="itemid" />
+        </INDEXES>
+    </TABLE>
+    <TABLE NAME="plagiarism_uniwise_items" COMMENT="Scheduling state per item: a forum post, or one student's work in an assignment, workshop or quiz">
+        <FIELDS>
+            <FIELD NAME="id" TYPE="int" LENGTH="10" NOTNULL="true" SEQUENCE="true" />
+            <FIELD NAME="cm" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false" />
+            <FIELD NAME="userid" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false" COMMENT="The author" />
+            <FIELD NAME="objectid" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false" COMMENT="Forum post ID, or 0 when the item is the student's work in the activity" />
+            <FIELD NAME="timechanged" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false" COMMENT="Last change to the item" />
+            <FIELD NAME="timecheck" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false" COMMENT="When a check is due, 0 if none" />
+            <FIELD NAME="timefinaldue" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false" COMMENT="When the final is due, 0 if nothing to send" />
+            <FIELD NAME="timefinal" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false" COMMENT="When the final was sent, 0 if not yet" />
+            <FIELD NAME="timecreated" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false" />
+            <FIELD NAME="timemodified" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false" />
+        </FIELDS>
+        <KEYS>
+            <KEY NAME="primary" TYPE="primary" FIELDS="id" />
+            <KEY NAME="cm" TYPE="foreign" FIELDS="cm" REFTABLE="course_modules" REFFIELDS="id" />
+            <KEY NAME="userid" TYPE="foreign" FIELDS="userid" REFTABLE="user" REFFIELDS="id" />
+        </KEYS>
+        <INDEXES>
+            <INDEX NAME="cm_userid_objectid" UNIQUE="true" FIELDS="cm, userid, objectid" />
+            <INDEX NAME="timecheck" UNIQUE="false" FIELDS="timecheck" />
+            <INDEX NAME="timefinal_timefinaldue" UNIQUE="false" FIELDS="timefinal, timefinaldue" />
         </INDEXES>
     </TABLE>
 </TABLES>
