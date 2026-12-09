@@ -248,7 +248,7 @@ final class observer_test extends \advanced_testcase {
 
         $this->create_online_text_submission($student, $assign, $content);
 
-        // A file record should be created for the online text.
+        // The online text is scheduled for its check, not uploaded straight away.
         $records = $DB->get_records('plagiarism_uniwise_files', [
             'cm' => $assign->cmid,
             'userid' => $student->id,
@@ -257,7 +257,9 @@ final class observer_test extends \advanced_testcase {
 
         $record = reset($records);
         $this->assertEquals('onlinetext', $record->submissiontype);
-        $this->assertEquals(0, (int) $record->status);
+        $this->assertEquals(\plagiarism_plugin_uniwise::STATUS_SCHEDULED, (int) $record->status);
+        $uploads = $DB->count_records('task_adhoc', ['classname' => '\\plagiarism_uniwise\\task\\submit_to_originality']);
+        $this->assertEquals(0, $uploads);
     }
 
     // Submission removed.

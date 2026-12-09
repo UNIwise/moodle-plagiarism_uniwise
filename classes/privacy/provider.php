@@ -57,6 +57,16 @@ class provider implements
             'timemodified' => 'privacy:metadata:plagiarism_uniwise_files:timemodified',
         ], 'privacy:metadata:plagiarism_uniwise_files');
 
+        $collection->add_database_table('plagiarism_uniwise_items', [
+            'cm' => 'privacy:metadata:plagiarism_uniwise_items:cm',
+            'userid' => 'privacy:metadata:plagiarism_uniwise_items:userid',
+            'objectid' => 'privacy:metadata:plagiarism_uniwise_items:objectid',
+            'timechanged' => 'privacy:metadata:plagiarism_uniwise_items:timechanged',
+            'timecheck' => 'privacy:metadata:plagiarism_uniwise_items:timecheck',
+            'timefinaldue' => 'privacy:metadata:plagiarism_uniwise_items:timefinaldue',
+            'timefinal' => 'privacy:metadata:plagiarism_uniwise_items:timefinal',
+        ], 'privacy:metadata:plagiarism_uniwise_items');
+
         $collection->add_external_location_link('plagiarism_uniwise_client', [
             'userid' => 'privacy:metadata:plagiarism_uniwise_client:userid',
             'courseid' => 'privacy:metadata:plagiarism_uniwise_client:courseid',
@@ -169,20 +179,25 @@ class provider implements
     protected static function delete_records(array $conditions): void {
         global $DB;
 
-        $records = $DB->get_records('plagiarism_uniwise_files', $conditions, '', 'id, externalid');
+        $records = $DB->get_records('plagiarism_uniwise_files', $conditions, '', 'id, externalid, oldexternalid');
         foreach ($records as $record) {
-            if (!empty($record->externalid)) {
-                // The local record is removed now, so the task gets record_id 0.
-                $task = new \plagiarism_uniwise\task\delete_from_originality();
-                $task->set_custom_data([
-                    'external_id' => $record->externalid,
-                    'record_id' => 0,
-                    'attempt' => 1,
-                ]);
-                \core\task\manager::queue_adhoc_task($task);
+            // A check document replaced by the final may still exist until its deletion succeeded.
+            foreach ([$record->externalid, $record->oldexternalid] as $externalid) {
+                if (!empty($externalid)) {
+                    // The local record is removed now, so the task gets record_id 0.
+                    $task = new \plagiarism_uniwise\task\delete_from_originality();
+                    $task->set_custom_data([
+                        'external_id' => $externalid,
+                        'record_id' => 0,
+                        'attempt' => 1,
+                    ]);
+                    \core\task\manager::queue_adhoc_task($task);
+                }
             }
         }
 
         $DB->delete_records('plagiarism_uniwise_files', $conditions);
+        // The scheduling state of the same submissions.
+        $DB->delete_records('plagiarism_uniwise_items', $conditions);
     }
 }

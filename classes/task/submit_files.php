@@ -50,6 +50,12 @@ class submit_files extends \core\task\scheduled_task {
 
         require_once($CFG->dirroot . '/plagiarism/uniwise/lib.php');
 
+        // Queue the checks and finals that are due. The uploads themselves run as adhoc tasks.
+        $processed = \plagiarism_uniwise\local\scheduler::process_due();
+        if ($processed > 0) {
+            mtrace("Originality: Processed {$processed} scheduled item(s).");
+        }
+
         try {
             $client = \plagiarism_uniwise\api_client::create();
         } catch (\Exception $e) {

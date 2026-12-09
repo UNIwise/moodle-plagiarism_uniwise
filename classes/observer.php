@@ -68,7 +68,13 @@ class observer {
         }
 
         $eventdata = $event->get_data();
-        $userid = self::get_author_id($cm->modname, (int) $event->objectid, (int) $eventdata['userid']);
+        // A teacher can upload on behalf of a student; the student is then the related user.
+        $owner = (int) (!empty($eventdata['relateduserid']) ? $eventdata['relateduserid'] : $eventdata['userid']);
+        $userid = self::get_author_id($cm->modname, (int) $event->objectid, $owner);
+
+        if (self::schedule($cm, $userid, $event)) {
+            return;
+        }
 
         // Get the files and content from the event.
         $other = $eventdata['other'] ?? [];
@@ -96,11 +102,13 @@ class observer {
     }
 
     /**
-     * Handle the assessable_submitted event (online text / final submission).
+     * Handle the assessable_submitted event: an assignment's "Submit assignment" click.
      *
-     * @param \core\event\assessable_submitted $event
+     * mod_assign's event does not extend \core\event\assessable_submitted, so it is observed by its own name.
+     *
+     * @param \core\event\base $event \mod_assign\event\assessable_submitted or \core\event\assessable_submitted.
      */
-    public static function assessable_submitted(\core\event\assessable_submitted $event): void {
+    public static function assessable_submitted(\core\event\base $event): void {
         global $DB, $CFG;
 
         require_once($CFG->dirroot . '/plagiarism/uniwise/lib.php');
@@ -129,7 +137,13 @@ class observer {
         }
 
         $eventdata = $event->get_data();
-        $userid = $eventdata['userid'];
+        // A teacher can submit on behalf of a student; the student is then the related user.
+        $userid = (int) (!empty($eventdata['relateduserid']) ? $eventdata['relateduserid'] : $eventdata['userid']);
+
+        if (self::schedule($cm, $userid, $event)) {
+            return;
+        }
+
         $other = $eventdata['other'] ?? [];
 
         // Handle online text content if present.
@@ -189,6 +203,7 @@ class observer {
         foreach ($records as $record) {
             plagiarism_uniwise_queue_delete($record);
         }
+        \plagiarism_uniwise\local\scheduler::delete_items((int) $cmid, (int) $userid);
     }
 
     /**
@@ -226,6 +241,12 @@ class observer {
             return;
         }
         $userid = (int) $attempt->userid;
+
+        $cm = get_coursemodule_from_id('quiz', $cmid);
+        if ($cm && self::schedule($cm, $userid, $event)) {
+            return;
+        }
+
         $context = \context_module::instance($cmid);
 
         $quba = \question_engine::load_questions_usage_by_activity($attempt->uniqueid);
@@ -263,10 +284,11 @@ class observer {
         $cmid = (int) $event->objectid;
         $DB->delete_records('plagiarism_uniwise_settings', ['cm' => $cmid]);
 
-        $records = $DB->get_records('plagiarism_uniwise_files', ['cm' => $cmid], '', 'id, externalid');
+        $records = $DB->get_records('plagiarism_uniwise_files', ['cm' => $cmid], '', 'id, externalid, oldexternalid');
         foreach ($records as $record) {
             plagiarism_uniwise_queue_delete($record);
         }
+        \plagiarism_uniwise\local\scheduler::delete_items($cmid);
     }
 
     /**
@@ -286,7 +308,7 @@ class observer {
 
         // Failed deletions are left for the admin to retry from the failed tasks page.
         $records = $DB->get_records_sql(
-            "SELECT f.id, f.externalid
+            "SELECT f.id, f.externalid, f.oldexternalid
                FROM {plagiarism_uniwise_files} f
           LEFT JOIN {course_modules} cm ON cm.id = f.cm
               WHERE cm.id IS NULL AND f.status <> :deletefailed",
@@ -295,6 +317,77 @@ class observer {
         foreach ($records as $record) {
             plagiarism_uniwise_queue_delete($record);
         }
+        $DB->delete_records_select('plagiarism_uniwise_items', 'cm NOT IN (SELECT id FROM {course_modules})');
+    }
+
+    /**
+     * Handle events that change when finals are due: activity dates, overrides and extensions.
+     *
+     * Finals due later are also caught when they are about to be sent; this catches dates moved earlier.
+     *
+     * @param \core\event\base $event
+     */
+    public static function dates_changed(\core\event\base $event): void {
+        global $CFG;
+
+        require_once($CFG->dirroot . '/plagiarism/uniwise/lib.php');
+
+        if (empty(get_config('plagiarism_uniwise', 'originality_use'))) {
+            return;
+        }
+        if (empty($event->contextinstanceid) || (int) $event->contextlevel !== CONTEXT_MODULE) {
+            return;
+        }
+        $cm = get_coursemodule_from_id('', (int) $event->contextinstanceid);
+        if ($cm) {
+            \plagiarism_uniwise\local\scheduler::recompute_final_due($cm);
+        }
+    }
+
+    /**
+     * Handle a workshop phase switch: leaving the submission phase ends the submission period.
+     *
+     * @param \core\event\base $event \mod_workshop\event\phase_switched or phase_automatically_switched.
+     */
+    public static function workshop_phase_switched(\core\event\base $event): void {
+        global $CFG;
+
+        require_once($CFG->dirroot . '/plagiarism/uniwise/lib.php');
+        require_once($CFG->dirroot . '/mod/workshop/locallib.php');
+
+        if (empty(get_config('plagiarism_uniwise', 'originality_use'))) {
+            return;
+        }
+        $other = $event->other ?? [];
+        $phase = (int) ($other['workshopphase'] ?? $other['targetworkshopphase'] ?? 0);
+        $cm = get_coursemodule_from_id('workshop', (int) $event->contextinstanceid);
+        if (!$cm) {
+            return;
+        }
+        if ($phase > \workshop::PHASE_SUBMISSION) {
+            \plagiarism_uniwise\local\scheduler::period_ended($cm, (int) $event->timecreated);
+        } else {
+            \plagiarism_uniwise\local\scheduler::recompute_final_due($cm);
+        }
+    }
+
+    /**
+     * Schedule the item an event belongs to, if its activity type follows the check and final rules.
+     *
+     * The content is read when the upload goes out, so the event only marks the item as changed.
+     *
+     * @param \stdClass $cm The course module.
+     * @param int $userid The author.
+     * @param \core\event\base $event The event.
+     * @return bool False if the activity type is still sent straight away.
+     */
+    private static function schedule(\stdClass $cm, int $userid, \core\event\base $event): bool {
+        $activity = \plagiarism_uniwise\local\activity\base::for_cm($cm);
+        if ($activity === null) {
+            return false;
+        }
+        \plagiarism_uniwise\local\scheduler::item_changed($cm, $userid, $activity->objectid_for_event($event));
+        return true;
     }
 
     /**
