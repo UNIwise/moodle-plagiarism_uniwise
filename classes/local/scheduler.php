@@ -270,7 +270,7 @@ class scheduler {
      * Content already uploaded in the same mode is not sent again.
      *
      * @param \stdClass $item The item.
-     * @param array<int, array{type: string, identifier: string, filename: string}> $content The content to send.
+     * @param string[][] $content The content to send.
      * @param bool $final True for the final, false for a check.
      * @return bool False if a record is being uploaded right now; nothing is changed then.
      */
@@ -310,7 +310,7 @@ class scheduler {
      * Queue the upload of one text or file. The caller holds the record lock.
      *
      * @param \stdClass $item The item.
-     * @param array{type: string, identifier: string, filename: string} $piece The text or file.
+     * @param string[] $piece The text or file.
      * @param \stdClass|null $record Its existing record.
      * @param bool $final True for the final, false for a check.
      */
@@ -368,7 +368,7 @@ class scheduler {
      * Create scheduled records for content that has none yet, so the status can be shown while waiting.
      *
      * @param \stdClass $item The item.
-     * @param array<int, array{type: string, identifier: string, filename: string}> $content Its current content.
+     * @param string[][] $content Its current content.
      */
     private static function mark_scheduled(\stdClass $item, array $content): void {
         global $DB;
@@ -391,7 +391,7 @@ class scheduler {
      * Delete scheduled records of an item whose content is no longer current. They were never uploaded.
      *
      * @param \stdClass $item The item.
-     * @param array<int, array{type: string, identifier: string, filename: string}> $content Its current content.
+     * @param string[][] $content Its current content.
      */
     private static function delete_stale_scheduled(\stdClass $item, array $content): void {
         global $DB;
@@ -432,7 +432,7 @@ class scheduler {
      * Build a new record for a text or file of an item.
      *
      * @param \stdClass $item The item.
-     * @param array{type: string, identifier: string, filename: string} $piece The text or file.
+     * @param string[] $piece The text or file.
      * @param int $status Initial status.
      * @param bool $final True for the final, false for a check.
      * @return \stdClass
@@ -503,7 +503,7 @@ class scheduler {
      * Update fields of an item (in place and in the database).
      *
      * @param \stdClass $item The item.
-     * @param array<string, int> $fields Fields to set.
+     * @param int[] $fields Fields to set.
      */
     private static function update_item(\stdClass $item, array $fields): void {
         global $DB;
