@@ -129,6 +129,8 @@ final class scheduler_test extends \advanced_testcase {
 
     /**
      * A change schedules a check 2 hours later and shows the content as scheduled, without uploading anything.
+     *
+     * @covers \plagiarism_uniwise\local\scheduler
      */
     public function test_change_schedules_check_without_uploading(): void {
         $now = time();
@@ -148,6 +150,8 @@ final class scheduler_test extends \advanced_testcase {
 
     /**
      * Changes while a check waits are folded: the check moves back and only the latest content is kept.
+     *
+     * @covers \plagiarism_uniwise\local\scheduler
      */
     public function test_changes_fold_into_one_check(): void {
         $now = time();
@@ -177,6 +181,8 @@ final class scheduler_test extends \advanced_testcase {
 
     /**
      * The content is read when the check goes out, not when it was scheduled.
+     *
+     * @covers \plagiarism_uniwise\local\scheduler
      */
     public function test_check_reads_content_at_send_time(): void {
         $now = time();
@@ -194,6 +200,8 @@ final class scheduler_test extends \advanced_testcase {
 
     /**
      * The final is sent once, with indexing, and covers a check that was still waiting.
+     *
+     * @covers \plagiarism_uniwise\local\scheduler
      */
     public function test_final_sent_once_and_covers_waiting_check(): void {
         $now = time();
@@ -219,6 +227,8 @@ final class scheduler_test extends \advanced_testcase {
 
     /**
      * After the final, changes are checks; the final is never sent again (index once).
+     *
+     * @covers \plagiarism_uniwise\local\scheduler
      */
     public function test_changes_after_final_are_checks(): void {
         global $DB;
@@ -247,6 +257,8 @@ final class scheduler_test extends \advanced_testcase {
 
     /**
      * Content already checked is uploaded again as the final, and the check document is kept for deletion.
+     *
+     * @covers \plagiarism_uniwise\local\scheduler
      */
     public function test_checked_content_is_promoted_to_final(): void {
         global $DB;
@@ -275,6 +287,8 @@ final class scheduler_test extends \advanced_testcase {
 
     /**
      * A final is not sent while its record is being uploaded; the item is left for the next run.
+     *
+     * @covers \plagiarism_uniwise\local\scheduler
      */
     public function test_busy_record_is_left_for_next_run(): void {
         global $DB;
@@ -303,6 +317,8 @@ final class scheduler_test extends \advanced_testcase {
 
     /**
      * When the final is due later than scheduled (for example an extension), it waits.
+     *
+     * @covers \plagiarism_uniwise\local\scheduler
      */
     public function test_final_waits_when_due_date_moves_later(): void {
         $now = time();
@@ -321,6 +337,8 @@ final class scheduler_test extends \advanced_testcase {
 
     /**
      * Nothing submitted when the final is due (a draft): no final until the next change.
+     *
+     * @covers \plagiarism_uniwise\local\scheduler
      */
     public function test_no_final_without_content(): void {
         $now = time();
@@ -338,6 +356,8 @@ final class scheduler_test extends \advanced_testcase {
 
     /**
      * Without checks before the final (forums), a change only schedules the final.
+     *
+     * @covers \plagiarism_uniwise\local\scheduler
      */
     public function test_no_check_before_final_when_activity_has_none(): void {
         $now = time();
@@ -352,6 +372,8 @@ final class scheduler_test extends \advanced_testcase {
 
     /**
      * Items of an activity that is no longer enabled stop being scheduled.
+     *
+     * @covers \plagiarism_uniwise\local\scheduler
      */
     public function test_disabled_activity_stops_scheduling(): void {
         global $DB;
@@ -371,6 +393,8 @@ final class scheduler_test extends \advanced_testcase {
 
     /**
      * Recomputing an activity's final due dates updates items that have no final yet.
+     *
+     * @covers \plagiarism_uniwise\local\scheduler
      */
     public function test_recompute_final_due(): void {
         $now = time();
@@ -386,6 +410,8 @@ final class scheduler_test extends \advanced_testcase {
 
     /**
      * Scheduled records are not re-queued as orphans by the scheduled task.
+     *
+     * @covers \plagiarism_uniwise\local\scheduler
      */
     public function test_scheduled_records_are_not_requeued_as_orphans(): void {
         global $DB;
@@ -406,6 +432,8 @@ final class scheduler_test extends \advanced_testcase {
 
     /**
      * The upload task waits when the record is locked, and does not upload records that are not pending.
+     *
+     * @covers \plagiarism_uniwise\local\scheduler
      */
     public function test_upload_task_respects_record_lock_and_status(): void {
         global $DB;
@@ -434,6 +462,8 @@ final class scheduler_test extends \advanced_testcase {
 
     /**
      * Records sent straight away (the "on marking" path) keep the activity's index setting.
+     *
+     * @covers \plagiarism_uniwise\local\scheduler
      */
     public function test_records_sent_straight_away_are_indexed_per_setting(): void {
         global $DB;
@@ -452,6 +482,8 @@ final class scheduler_test extends \advanced_testcase {
      * A result fetched before the record became the final does not undo the promotion.
      *
      * A grading page reads the record, then searches the API; meanwhile the scheduler turns the check into the final.
+     *
+     * @covers \plagiarism_uniwise\local\scheduler
      */
     public function test_stale_result_does_not_undo_promotion_to_final(): void {
         global $DB;
@@ -481,6 +513,8 @@ final class scheduler_test extends \advanced_testcase {
 
     /**
      * Deleting a superseded check document keeps the record and clears its old ID.
+     *
+     * @covers \plagiarism_uniwise\local\scheduler
      */
     public function test_superseded_check_document_is_deleted_and_record_kept(): void {
         global $DB;

@@ -30,7 +30,7 @@ namespace plagiarism_uniwise\local\activity;
  * An item is a forum post, or one student's work in an assignment, workshop or quiz.
  */
 abstract class base {
-    /** @var array<string, class-string<base>> Activity classes replaced in unit tests, keyed by module name. */
+    /** @var string[] Activity classes replaced in unit tests, keyed by module name. */
     private static array $testoverrides = [];
 
     /**
@@ -62,7 +62,7 @@ abstract class base {
      * Use another class for an activity type. Only for unit tests.
      *
      * @param string $modname Module name.
-     * @param class-string<base>|null $class The class, or null to restore the default.
+     * @param string|null $class Name of a subclass of base, or null to restore the default.
      */
     public static function override_for_tests(string $modname, ?string $class): void {
         if ($class === null) {
