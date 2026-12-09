@@ -449,6 +449,37 @@ final class scheduler_test extends \advanced_testcase {
     }
 
     /**
+     * A result fetched before the record became the final does not undo the promotion.
+     *
+     * A grading page reads the record, then searches the API; meanwhile the scheduler turns the check into the final.
+     */
+    public function test_stale_result_does_not_undo_promotion_to_final(): void {
+        global $DB;
+        $now = time();
+        scheduler_test_activity::$finaldue = $now + DAYSECS;
+        scheduler_test_activity::$texts = ['Raced text'];
+        scheduler::item_changed($this->cm, (int) $this->student->id, 0, $now);
+        scheduler::process_due($now + scheduler::WAIT);
+        $record = $this->record('Raced text');
+        $DB->update_record('plagiarism_uniwise_files', (object) [
+            'id' => $record->id, 'status' => plagiarism_plugin_uniwise::STATUS_SUBMITTED, 'externalid' => '801',
+        ]);
+
+        // The page reads the record, the scheduler promotes it, then the page saves the result it fetched.
+        $stale = $this->record('Raced text');
+        scheduler::process_due($now + DAYSECS);
+        plagiarism_uniwise_update_from_document($stale, $this->api_document('801', 'complete', 0.5));
+        plagiarism_uniwise_mark_document_missing($stale);
+
+        $record = $this->record('Raced text');
+        $this->assertEquals(plagiarism_plugin_uniwise::STATUS_PENDING, $record->status);
+        $this->assertEquals(1, $record->isfinal);
+        $this->assertNull($record->externalid);
+        $this->assertNull($record->score);
+        $this->assertEquals('801', $record->oldexternalid);
+    }
+
+    /**
      * Deleting a superseded check document keeps the record and clears its old ID.
      */
     public function test_superseded_check_document_is_deleted_and_record_kept(): void {

@@ -528,8 +528,6 @@ class plagiarism_plugin_uniwise extends plagiarism_plugin {
  * @param mixed[] $document The document from the API.
  */
 function plagiarism_uniwise_update_from_document(stdClass $record, array $document): void {
-    global $DB;
-
     $changes = [];
     switch ($document['status'] ?? '') {
         case 'complete':
@@ -556,21 +554,56 @@ function plagiarism_uniwise_update_from_document(stdClass $record, array $docume
         }
     }
 
-    $changed = false;
+    $update = [];
     foreach ($changes as $field => $value) {
         if ($record->$field === null ? $value !== null : (string) $record->$field !== (string) $value) {
-            $record->$field = $value;
-            $changed = true;
+            $update[$field] = $value;
         }
     }
     if ($hasresult && empty($record->reporturl) && !empty($document['result']['viewerLink'])) {
-        $record->reporturl = $document['result']['viewerLink'];
-        $changed = true;
+        $update['reporturl'] = $document['result']['viewerLink'];
     }
 
-    if ($changed) {
-        $record->timemodified = time();
-        $DB->update_record('plagiarism_uniwise_files', $record);
+    if ($update) {
+        $update['timemodified'] = time();
+        plagiarism_uniwise_update_result($record, $update);
+    }
+}
+
+/**
+ * Save result fields of a record, only if it still refers to the same document.
+ *
+ * The record was read before a slow API call. Meanwhile the scheduler may have turned a check into the final
+ * (clearing externalid and queueing a new upload); writing the stale row back would undo that. So only the given
+ * fields are written, and only while the record still has the document ID the result belongs to.
+ *
+ * @param stdClass $record The record as read (changed in place when the update applies).
+ * @param mixed[] $fields Fields to set.
+ */
+function plagiarism_uniwise_update_result(stdClass $record, array $fields): void {
+    global $DB;
+
+    if (empty($record->externalid)) {
+        return;
+    }
+    $sets = [];
+    $params = [];
+    foreach ($fields as $field => $value) {
+        $sets[] = "$field = :set_$field";
+        $params['set_' . $field] = $value;
+    }
+    $params['id'] = $record->id;
+    $params['externalid'] = $record->externalid;
+    $DB->execute(
+        'UPDATE {plagiarism_uniwise_files} SET ' . implode(', ', $sets) . ' WHERE id = :id AND externalid = :externalid',
+        $params
+    );
+    // Keep the caller's copy in line with what is stored, if the row was not replaced meanwhile.
+    $current = $DB->get_record('plagiarism_uniwise_files', ['id' => $record->id]);
+    if ($current) {
+        foreach ((array) $current as $field => $value) {
+            $record->$field = $value;
+        }
     }
 }
 
@@ -582,13 +615,12 @@ function plagiarism_uniwise_update_from_document(stdClass $record, array $docume
  * @param stdClass $record The plagiarism_uniwise_files record (changed in place).
  */
 function plagiarism_uniwise_mark_document_missing(stdClass $record): void {
-    global $DB;
-
-    $record->status = plagiarism_plugin_uniwise::STATUS_ERROR;
-    $record->errorresponse = get_string('documentmissing', 'plagiarism_uniwise');
-    $record->reporturl = null;
-    $record->timemodified = time();
-    $DB->update_record('plagiarism_uniwise_files', $record);
+    plagiarism_uniwise_update_result($record, [
+        'status' => plagiarism_plugin_uniwise::STATUS_ERROR,
+        'errorresponse' => get_string('documentmissing', 'plagiarism_uniwise'),
+        'reporturl' => null,
+        'timemodified' => time(),
+    ]);
 }
 
 /**
