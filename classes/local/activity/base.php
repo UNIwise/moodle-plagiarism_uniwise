@@ -99,6 +99,16 @@ abstract class base {
     }
 
     /**
+     * The item an assessable event belongs to: 0 when the item is the student's work in the activity.
+     *
+     * @param \core\event\base $event The assessable event.
+     * @return int
+     */
+    public function objectid_for_event(\core\event\base $event): int {
+        return 0;
+    }
+
+    /**
      * Describe a text for content(), identified the way get_links() identifies it.
      *
      * @param string $text The text as passed to plagiarism_get_links().
