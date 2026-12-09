@@ -172,6 +172,35 @@ class scheduler {
     }
 
     /**
+     * The submission period of an activity ended now, earlier than its dates said (a workshop phase switch):
+     * finals not sent yet are due 2 hours from now at the latest.
+     *
+     * @param \stdClass $cm The course module.
+     * @param int|null $time When the period ended (defaults to now).
+     */
+    public static function period_ended(\stdClass $cm, ?int $time = null): void {
+        global $DB;
+
+        $due = ($time ?? time()) + self::WAIT;
+        $conditions = ['cm' => $cm->id, 'timefinal' => 0];
+        $items = $DB->get_records('plagiarism_uniwise_items', $conditions, 'id', 'id, cm, userid, objectid');
+        foreach ($items as $item) {
+            $lock = self::get_lock(self::item_resource((int) $item->cm, (int) $item->userid, (int) $item->objectid), 0);
+            if (!$lock) {
+                continue;
+            }
+            try {
+                $item = $DB->get_record('plagiarism_uniwise_items', ['id' => $item->id]);
+                if ($item && empty($item->timefinal) && (empty($item->timefinaldue) || $item->timefinaldue > $due)) {
+                    self::update_item($item, ['timefinaldue' => $due]);
+                }
+            } finally {
+                $lock->release();
+            }
+        }
+    }
+
+    /**
      * Send the checks and finals that are due. Called by the scheduled task.
      *
      * @param int|null $now Current time (defaults to now).

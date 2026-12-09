@@ -339,6 +339,33 @@ class observer {
     }
 
     /**
+     * Handle a workshop phase switch: leaving the submission phase ends the submission period.
+     *
+     * @param \core\event\base $event \mod_workshop\event\phase_switched or phase_automatically_switched.
+     */
+    public static function workshop_phase_switched(\core\event\base $event): void {
+        global $CFG;
+
+        require_once($CFG->dirroot . '/plagiarism/uniwise/lib.php');
+        require_once($CFG->dirroot . '/mod/workshop/locallib.php');
+
+        if (empty(get_config('plagiarism_uniwise', 'originality_use'))) {
+            return;
+        }
+        $other = $event->other ?? [];
+        $phase = (int) ($other['workshopphase'] ?? $other['targetworkshopphase'] ?? 0);
+        $cm = get_coursemodule_from_id('workshop', (int) $event->contextinstanceid);
+        if (!$cm) {
+            return;
+        }
+        if ($phase > \workshop::PHASE_SUBMISSION) {
+            \plagiarism_uniwise\local\scheduler::period_ended($cm, (int) $event->timecreated);
+        } else {
+            \plagiarism_uniwise\local\scheduler::recompute_final_due($cm);
+        }
+    }
+
+    /**
      * Schedule the item an event belongs to, if its activity type follows the check and final rules.
      *
      * The content is read when the upload goes out, so the event only marks the item as changed.

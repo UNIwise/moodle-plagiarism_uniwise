@@ -90,4 +90,12 @@ $observers = [
         'eventname' => '\mod_assign\event\group_override_deleted',
         'callback'  => '\plagiarism_uniwise\observer::dates_changed',
     ],
+    [
+        'eventname' => '\mod_workshop\event\phase_switched',
+        'callback'  => '\plagiarism_uniwise\observer::workshop_phase_switched',
+    ],
+    [
+        'eventname' => '\mod_workshop\event\phase_automatically_switched',
+        'callback'  => '\plagiarism_uniwise\observer::workshop_phase_switched',
+    ],
 ];
