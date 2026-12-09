@@ -189,6 +189,7 @@ class observer {
         foreach ($records as $record) {
             plagiarism_uniwise_queue_delete($record);
         }
+        \plagiarism_uniwise\local\scheduler::delete_items((int) $cmid, (int) $userid);
     }
 
     /**
@@ -263,10 +264,11 @@ class observer {
         $cmid = (int) $event->objectid;
         $DB->delete_records('plagiarism_uniwise_settings', ['cm' => $cmid]);
 
-        $records = $DB->get_records('plagiarism_uniwise_files', ['cm' => $cmid], '', 'id, externalid');
+        $records = $DB->get_records('plagiarism_uniwise_files', ['cm' => $cmid], '', 'id, externalid, oldexternalid');
         foreach ($records as $record) {
             plagiarism_uniwise_queue_delete($record);
         }
+        \plagiarism_uniwise\local\scheduler::delete_items($cmid);
     }
 
     /**
@@ -286,7 +288,7 @@ class observer {
 
         // Failed deletions are left for the admin to retry from the failed tasks page.
         $records = $DB->get_records_sql(
-            "SELECT f.id, f.externalid
+            "SELECT f.id, f.externalid, f.oldexternalid
                FROM {plagiarism_uniwise_files} f
           LEFT JOIN {course_modules} cm ON cm.id = f.cm
               WHERE cm.id IS NULL AND f.status <> :deletefailed",
@@ -295,6 +297,7 @@ class observer {
         foreach ($records as $record) {
             plagiarism_uniwise_queue_delete($record);
         }
+        $DB->delete_records_select('plagiarism_uniwise_items', 'cm NOT IN (SELECT id FROM {course_modules})');
     }
 
     /**

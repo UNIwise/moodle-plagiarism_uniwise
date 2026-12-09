@@ -141,11 +141,20 @@ final class provider_test extends \core_privacy\tests\provider_testcase {
         $assign = $this->getDataGenerator()->create_module('assign', ['course' => $course->id]);
         $this->create_record($assign->cmid, $student1->id);
         $this->create_record($assign->cmid, $student2->id);
+        foreach ([$student1, $student2] as $student) {
+            $DB->insert_record('plagiarism_uniwise_items', (object) [
+                'cm' => $assign->cmid, 'userid' => $student->id, 'objectid' => 0, 'timechanged' => time(),
+                'timecheck' => time() + HOURSECS, 'timefinaldue' => 0, 'timefinal' => 0,
+                'timecreated' => time(), 'timemodified' => time(),
+            ]);
+        }
 
         provider::delete_plagiarism_for_user($student1->id, \context_module::instance($assign->cmid));
 
         $this->assertFalse($DB->record_exists('plagiarism_uniwise_files', ['userid' => $student1->id]));
         $this->assertTrue($DB->record_exists('plagiarism_uniwise_files', ['userid' => $student2->id]));
+        $this->assertFalse($DB->record_exists('plagiarism_uniwise_items', ['userid' => $student1->id]));
+        $this->assertTrue($DB->record_exists('plagiarism_uniwise_items', ['userid' => $student2->id]));
     }
 
     /**
