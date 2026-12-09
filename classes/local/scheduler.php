@@ -85,6 +85,56 @@ class scheduler {
                 $lock->release();
             }
         }
+        self::defer_refresh((int) $item->id);
+    }
+
+    /** @var array<int, bool> Items whose scheduled records are refreshed at the end of the request. */
+    private static array $deferred = [];
+
+    /**
+     * Refresh an item's scheduled records again at the end of the request.
+     *
+     * Some activities trigger their event before saving the new content (the assignment online text does), so the
+     * records shown as scheduled are checked again once the request is done. What is uploaded is not affected:
+     * the content is always read again when the upload goes out.
+     *
+     * @param int $itemid The item ID.
+     */
+    private static function defer_refresh(int $itemid): void {
+        if (empty(self::$deferred)) {
+            \core_shutdown_manager::register_function([self::class, 'refresh_deferred']);
+        }
+        self::$deferred[$itemid] = true;
+    }
+
+    /**
+     * Refresh the scheduled records of the items changed in this request.
+     */
+    public static function refresh_deferred(): void {
+        global $DB;
+
+        $itemids = array_keys(self::$deferred);
+        self::$deferred = [];
+        foreach ($itemids as $itemid) {
+            $item = $DB->get_record('plagiarism_uniwise_items', ['id' => $itemid]);
+            $cm = $item ? get_coursemodule_from_id('', (int) $item->cm) : false;
+            $activity = $cm ? activity::for_cm($cm) : null;
+            if (!$item || $activity === null) {
+                continue;
+            }
+            $lock = self::get_lock(self::item_resource((int) $item->cm, (int) $item->userid, (int) $item->objectid), 0);
+            if (!$lock) {
+                continue; // Being processed; the scheduler reads the content itself.
+            }
+            try {
+                $item = $DB->get_record('plagiarism_uniwise_items', ['id' => $itemid]);
+                if ($item) {
+                    self::mark_scheduled($item, $activity->content($item));
+                }
+            } finally {
+                $lock->release();
+            }
+        }
     }
 
     /**
@@ -529,7 +579,12 @@ class scheduler {
         if (!plagiarism_plugin_uniwise::is_module_supported($cm->modname)) {
             return false;
         }
-        return (bool) $DB->get_field('plagiarism_uniwise_settings', 'enabled', ['cm' => $cm->id]);
+        $settings = $DB->get_record('plagiarism_uniwise_settings', ['cm' => $cm->id], 'enabled, submit_on');
+        if (!$settings || empty($settings->enabled)) {
+            return false;
+        }
+        // Assignments set to "On student marking" are sent when graded, not scheduled.
+        return !($cm->modname === 'assign' && !empty($settings->submit_on));
     }
 
     /**

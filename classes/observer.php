@@ -68,7 +68,9 @@ class observer {
         }
 
         $eventdata = $event->get_data();
-        $userid = self::get_author_id($cm->modname, (int) $event->objectid, (int) $eventdata['userid']);
+        // A teacher can upload on behalf of a student; the student is then the related user.
+        $owner = (int) (!empty($eventdata['relateduserid']) ? $eventdata['relateduserid'] : $eventdata['userid']);
+        $userid = self::get_author_id($cm->modname, (int) $event->objectid, $owner);
 
         if (self::schedule($cm, $userid, $event)) {
             return;
@@ -100,11 +102,13 @@ class observer {
     }
 
     /**
-     * Handle the assessable_submitted event (online text / final submission).
+     * Handle the assessable_submitted event: an assignment's "Submit assignment" click.
      *
-     * @param \core\event\assessable_submitted $event
+     * mod_assign's event does not extend \core\event\assessable_submitted, so it is observed by its own name.
+     *
+     * @param \core\event\base $event \mod_assign\event\assessable_submitted or \core\event\assessable_submitted.
      */
-    public static function assessable_submitted(\core\event\assessable_submitted $event): void {
+    public static function assessable_submitted(\core\event\base $event): void {
         global $DB, $CFG;
 
         require_once($CFG->dirroot . '/plagiarism/uniwise/lib.php');
@@ -133,9 +137,10 @@ class observer {
         }
 
         $eventdata = $event->get_data();
-        $userid = $eventdata['userid'];
+        // A teacher can submit on behalf of a student; the student is then the related user.
+        $userid = (int) (!empty($eventdata['relateduserid']) ? $eventdata['relateduserid'] : $eventdata['userid']);
 
-        if (self::schedule($cm, (int) $userid, $event)) {
+        if (self::schedule($cm, $userid, $event)) {
             return;
         }
 
@@ -307,6 +312,30 @@ class observer {
             plagiarism_uniwise_queue_delete($record);
         }
         $DB->delete_records_select('plagiarism_uniwise_items', 'cm NOT IN (SELECT id FROM {course_modules})');
+    }
+
+    /**
+     * Handle events that change when finals are due: activity dates, overrides and extensions.
+     *
+     * Finals due later are also caught when they are about to be sent; this catches dates moved earlier.
+     *
+     * @param \core\event\base $event
+     */
+    public static function dates_changed(\core\event\base $event): void {
+        global $CFG;
+
+        require_once($CFG->dirroot . '/plagiarism/uniwise/lib.php');
+
+        if (empty(get_config('plagiarism_uniwise', 'originality_use'))) {
+            return;
+        }
+        if (empty($event->contextinstanceid) || (int) $event->contextlevel !== CONTEXT_MODULE) {
+            return;
+        }
+        $cm = get_coursemodule_from_id('', (int) $event->contextinstanceid);
+        if ($cm) {
+            \plagiarism_uniwise\local\scheduler::recompute_final_due($cm);
+        }
     }
 
     /**
