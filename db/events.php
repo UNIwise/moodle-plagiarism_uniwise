@@ -34,6 +34,10 @@ $observers = [
         'callback'  => '\plagiarism_uniwise\observer::assessable_submitted',
     ],
     [
+        'eventname' => '\mod_assign\event\assessable_submitted',
+        'callback'  => '\plagiarism_uniwise\observer::assessable_submitted',
+    ],
+    [
         'eventname' => '\mod_assign\event\submission_removed',
         'callback'  => '\plagiarism_uniwise\observer::submission_removed',
     ],
@@ -52,5 +56,38 @@ $observers = [
     [
         'eventname' => '\core\event\course_content_deleted',
         'callback'  => '\plagiarism_uniwise\observer::course_content_deleted',
+    ],
+    // Dates that decide when finals are due.
+    [
+        'eventname' => '\core\event\course_module_updated',
+        'callback'  => '\plagiarism_uniwise\observer::dates_changed',
+    ],
+    [
+        'eventname' => '\mod_assign\event\extension_granted',
+        'callback'  => '\plagiarism_uniwise\observer::dates_changed',
+    ],
+    [
+        'eventname' => '\mod_assign\event\user_override_created',
+        'callback'  => '\plagiarism_uniwise\observer::dates_changed',
+    ],
+    [
+        'eventname' => '\mod_assign\event\user_override_updated',
+        'callback'  => '\plagiarism_uniwise\observer::dates_changed',
+    ],
+    [
+        'eventname' => '\mod_assign\event\user_override_deleted',
+        'callback'  => '\plagiarism_uniwise\observer::dates_changed',
+    ],
+    [
+        'eventname' => '\mod_assign\event\group_override_created',
+        'callback'  => '\plagiarism_uniwise\observer::dates_changed',
+    ],
+    [
+        'eventname' => '\mod_assign\event\group_override_updated',
+        'callback'  => '\plagiarism_uniwise\observer::dates_changed',
+    ],
+    [
+        'eventname' => '\mod_assign\event\group_override_deleted',
+        'callback'  => '\plagiarism_uniwise\observer::dates_changed',
     ],
 ];
