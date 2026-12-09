@@ -132,6 +132,8 @@ final class activity_workshop_test extends \advanced_testcase {
 
     /**
      * Saves fold into one check 2 hours later; the final is due 2 hours after the deadline.
+     *
+     * @covers \plagiarism_uniwise\local\activity\workshop
      */
     public function test_saves_fold_into_check_and_final_follows_deadline(): void {
         $deadline = time() + 3 * DAYSECS;
@@ -157,6 +159,8 @@ final class activity_workshop_test extends \advanced_testcase {
 
     /**
      * Without a deadline the final waits for the switch to the assessment phase.
+     *
+     * @covers \plagiarism_uniwise\local\activity\workshop
      */
     public function test_phase_switch_ends_the_period(): void {
         $workshop = $this->create_workshop(0);
@@ -179,6 +183,8 @@ final class activity_workshop_test extends \advanced_testcase {
 
     /**
      * Switching phase before the deadline brings the final forward.
+     *
+     * @covers \plagiarism_uniwise\local\activity\workshop
      */
     public function test_early_phase_switch_brings_final_forward(): void {
         $deadline = time() + 5 * DAYSECS;
@@ -195,6 +201,8 @@ final class activity_workshop_test extends \advanced_testcase {
 
     /**
      * A change after the final is a check.
+     *
+     * @covers \plagiarism_uniwise\local\activity\workshop
      */
     public function test_change_after_final_is_a_check(): void {
         $deadline = time() + DAYSECS;
