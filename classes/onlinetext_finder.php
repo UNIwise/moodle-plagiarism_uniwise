@@ -51,7 +51,7 @@ class onlinetext_finder {
                 "SELECT ot.onlinetext
                    FROM {assignsubmission_onlinetext} ot
                    JOIN {assign_submission} s ON s.id = ot.submission
-                  WHERE ot.assignment = :assignment AND s.userid = :userid",
+                  WHERE ot.assignment = :assignment AND (s.userid = :userid OR s.userid = 0)",
                 ['assignment' => $cm->instance, 'userid' => $userid]
             ),
             'forum' => $DB->get_fieldset_sql(
@@ -71,8 +71,14 @@ class onlinetext_finder {
         };
 
         foreach ($candidates as $text) {
-            if ($text !== null && sha1($text) === $identifier) {
-                return $text;
+            if ($text === null) {
+                continue;
+            }
+            // Assignments pass the trimmed text to plagiarism_get_links().
+            foreach ([$text, trim($text)] as $candidate) {
+                if (sha1($candidate) === $identifier) {
+                    return $candidate;
+                }
             }
         }
         return null;

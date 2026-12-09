@@ -36,6 +36,18 @@ namespace {
     function get_coursemodule_from_id($modulename, $cmid, $courseid = 0, $sectionnum = false, $strictness = IGNORE_MISSING) {
     }
 
+    class assign {
+        /**
+         * Returns false when the user has no flags and $create is false.
+         *
+         * @param int $userid
+         * @param bool $create
+         * @return ($create is true ? stdClass : stdClass|false)
+         */
+        public function get_user_flags($userid, $create) {
+        }
+    }
+
     abstract class moodle_database {
         /**
          * Returns false only when the record is missing and $strictness is not MUST_EXIST (2).
