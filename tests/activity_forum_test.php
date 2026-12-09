@@ -135,6 +135,8 @@ final class activity_forum_test extends \advanced_testcase {
 
     /**
      * A post is scheduled, not uploaded: its final is due 2 hours after posting, with no check before.
+     *
+     * @covers \plagiarism_uniwise\local\activity\forum
      */
     public function test_post_schedules_final_two_hours_after_posting(): void {
         global $DB;
@@ -155,6 +157,8 @@ final class activity_forum_test extends \advanced_testcase {
 
     /**
      * Edits inside the edit window fold into one indexed final with the latest text.
+     *
+     * @covers \plagiarism_uniwise\local\activity\forum
      */
     public function test_edits_fold_into_one_indexed_final(): void {
         $post = $this->post('First version');
@@ -179,6 +183,8 @@ final class activity_forum_test extends \advanced_testcase {
 
     /**
      * A longer edit window delays the final until the post can no longer be edited.
+     *
+     * @covers \plagiarism_uniwise\local\activity\forum
      */
     public function test_longer_edit_window_delays_final(): void {
         global $CFG;
@@ -190,6 +196,8 @@ final class activity_forum_test extends \advanced_testcase {
 
     /**
      * A teacher editing the post after the final produces a check that is not indexed.
+     *
+     * @covers \plagiarism_uniwise\local\activity\forum
      */
     public function test_teacher_edit_after_final_is_a_check(): void {
         $post = $this->post('Student text');
@@ -211,6 +219,8 @@ final class activity_forum_test extends \advanced_testcase {
 
     /**
      * Attachments are sent with the post.
+     *
+     * @covers \plagiarism_uniwise\local\activity\forum
      */
     public function test_attachments_are_part_of_the_post(): void {
         $post = $this->post('With attachment');
@@ -231,6 +241,8 @@ final class activity_forum_test extends \advanced_testcase {
 
     /**
      * Two posts by the same student are separate items with their own final.
+     *
+     * @covers \plagiarism_uniwise\local\activity\forum
      */
     public function test_each_post_is_its_own_item(): void {
         $first = $this->post('First post');
