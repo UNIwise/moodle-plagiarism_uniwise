@@ -889,6 +889,63 @@ final class lib_test extends \advanced_testcase {
     }
 
     /**
+     * Test get_links says whether a scheduled item's report is a check or the final, and labels nothing else.
+     *
+     * @covers \plagiarism_plugin_uniwise::get_links
+     */
+    public function test_get_links_labels_check_and_final_reports(): void {
+        $this->resetAfterTest();
+
+        [$assign, $teacher, $student] = $this->create_assignment();
+        $fields = ['status' => \plagiarism_plugin_uniwise::STATUS_COMPLETE, 'score' => 12];
+        $this->create_record($assign->cmid, $student->id, 'Checked text', $fields + ['itemid' => 7, 'isfinal' => 0]);
+        $this->create_record($assign->cmid, $student->id, 'Final text', $fields + ['itemid' => 7, 'isfinal' => 1]);
+        $this->create_record($assign->cmid, $student->id, 'Legacy text', $fields + ['itemid' => 0, 'isfinal' => 1]);
+        $this->setUser($teacher);
+        $plugin = new \plagiarism_plugin_uniwise();
+
+        $output = $plugin->get_links(['cmid' => $assign->cmid, 'userid' => $student->id, 'content' => 'Checked text']);
+        $this->assertStringContainsString('Report: Check', $output);
+
+        $output = $plugin->get_links(['cmid' => $assign->cmid, 'userid' => $student->id, 'content' => 'Final text']);
+        $this->assertStringContainsString('Report: Final', $output);
+
+        $output = $plugin->get_links(['cmid' => $assign->cmid, 'userid' => $student->id, 'content' => 'Legacy text']);
+        $this->assertStringContainsString('Similarity: 12%', $output);
+        $this->assertStringNotContainsString('Report:', $output);
+    }
+
+    /**
+     * Test get_links shows when a scheduled record will be sent.
+     *
+     * @covers \plagiarism_plugin_uniwise::get_links
+     */
+    public function test_get_links_shows_scheduled_time(): void {
+        global $DB;
+        $this->resetAfterTest();
+
+        [$assign, $teacher, $student] = $this->create_assignment();
+        $due = time() + DAYSECS;
+        $itemid = $DB->insert_record('plagiarism_uniwise_items', (object) [
+            'cm' => $assign->cmid, 'userid' => $student->id, 'objectid' => 0, 'timechanged' => time(),
+            'timecheck' => $due, 'timefinaldue' => $due + DAYSECS, 'timefinal' => 0,
+            'timecreated' => time(), 'timemodified' => time(),
+        ]);
+        $this->create_record($assign->cmid, $student->id, 'Waiting text', [
+            'status' => \plagiarism_plugin_uniwise::STATUS_SCHEDULED, 'itemid' => $itemid,
+        ]);
+        $this->setUser($teacher);
+
+        $output = (new \plagiarism_plugin_uniwise())->get_links([
+            'cmid' => $assign->cmid, 'userid' => $student->id, 'content' => 'Waiting text',
+        ]);
+
+        $expected = userdate($due, get_string('strftimedatetimeshort', 'langconfig'));
+        $this->assertStringContainsString('Scheduled for ' . $expected, $output);
+        $this->assertStringNotContainsString('View full report', $output);
+    }
+
+    /**
      * Test get_links looks up a document that a successful search did not return, instead of showing stale data.
      *
      * @covers \plagiarism_plugin_uniwise::get_links

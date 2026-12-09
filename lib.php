@@ -246,6 +246,15 @@ class plagiarism_plugin_uniwise extends plagiarism_plugin {
                 'plagiarism-uniwise-score'
             );
         }
+        // Scheduled items have checks and one final; say which report this is. Records sent straight away have no label.
+        if (!empty($filerecord->itemid)) {
+            $type = !empty($filerecord->isfinal) ? 'final' : 'check';
+            $lines[] = html_writer::span(
+                get_string('reporttype', 'plagiarism_uniwise', get_string('reporttype_' . $type, 'plagiarism_uniwise')),
+                'plagiarism-uniwise-type plagiarism-uniwise-type-' . $type,
+                ['title' => get_string('reporttype_' . $type . '_help', 'plagiarism_uniwise')]
+            );
+        }
 
         // A block element keeps the status off the line of the text it is shown next to.
         return html_writer::div(implode(html_writer::empty_tag('br'), $lines), 'plagiarism-uniwise');
