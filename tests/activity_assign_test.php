@@ -62,7 +62,7 @@ final class activity_assign_test extends \advanced_testcase {
     /**
      * Create an assignment with online text and the plugin enabled.
      *
-     * @param array<string, mixed> $settings Assignment settings.
+     * @param mixed[] $settings Assignment settings.
      * @param int $submiton 0 = scheduled, 1 = on marking.
      * @return \assign
      */
