@@ -128,6 +128,8 @@ final class activity_quiz_test extends \advanced_testcase {
 
     /**
      * Each attempt gets a check; the final after the close date uses the latest attempt.
+     *
+     * @covers \plagiarism_uniwise\local\activity\quiz
      */
     public function test_checks_per_attempt_and_final_uses_latest_attempt(): void {
         $close = time() + 3 * DAYSECS;
@@ -153,15 +155,16 @@ final class activity_quiz_test extends \advanced_testcase {
 
     /**
      * A user override with a later close date moves that student's final.
+     *
+     * @covers \plagiarism_uniwise\local\activity\quiz
      */
     public function test_user_override_moves_the_final(): void {
-        global $DB;
         $close = time() + DAYSECS;
         $quiz = $this->create_quiz($close);
-        $DB->insert_record('quiz_overrides', (object) [
-            'quiz' => $quiz->id, 'userid' => $this->student->id, 'timeclose' => $close + 2 * DAYSECS,
+        $this->setAdminUser();
+        \mod_quiz\quiz_settings::create((int) $quiz->id)->get_override_manager()->save_override([
+            'userid' => $this->student->id, 'timeclose' => $close + 2 * DAYSECS,
         ]);
-        \cache::make('mod_quiz', 'overrides')->purge();
 
         $this->attempt($quiz, 'Essay');
 
@@ -170,6 +173,8 @@ final class activity_quiz_test extends \advanced_testcase {
 
     /**
      * Without a close date the final goes 2 hours after the attempt; later attempts are checks.
+     *
+     * @covers \plagiarism_uniwise\local\activity\quiz
      */
     public function test_no_close_date_final_follows_attempt(): void {
         $quiz = $this->create_quiz(0);

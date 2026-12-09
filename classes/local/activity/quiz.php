@@ -63,9 +63,11 @@ class quiz extends base {
     public function content(\stdClass $item): array {
         global $DB;
 
-        $attempts = $DB->get_records(
+        // Moodle 5.0 added the "submitted" state for attempts that wait for grading; earlier versions use "finished".
+        $attempts = $DB->get_records_select(
             'quiz_attempts',
-            ['quiz' => $this->cm->instance, 'userid' => $item->userid, 'preview' => 0, 'state' => 'finished'],
+            "quiz = :quiz AND userid = :userid AND preview = 0 AND state IN ('finished', 'submitted')",
+            ['quiz' => $this->cm->instance, 'userid' => $item->userid],
             'attempt DESC',
             'id, uniqueid',
             0,
